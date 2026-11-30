@@ -1,0 +1,304 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1 / Safety Net: Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Identity & Validation Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'slynderk@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUrl(val) {
+      return val is string && val.size() <= 500 && (val == '' || val.matches('^https?://.*'));
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && (
+        cat == 'industrial_components'
+        || cat == 'electronics_instruments'
+        || cat == 'tools_maintenance'
+        || cat == 'repair_parts'
+      );
+    }
+
+    function isValidInfoStatus(status) {
+      return status is string && (
+        status == 'manufacturer_provided'
+        || status == 'official_verified'
+        || status == 'public_source'
+        || status == 'community_reported'
+        || status == 'unverified'
+      );
+    }
+
+    function isValidPublicInfoStatus(status) {
+      return status is string && (
+        status == 'public_source'
+        || status == 'community_reported'
+        || status == 'unverified'
+      );
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+        'id', 'name', 'nameKo', 'manufacturer', 'brand', 'modelNumber',
+        'category', 'summaryEn', 'summaryKo', 'sourceLanguage', 'specs',
+        'officialPageUrl', 'documents', 'sourceName', 'sourceUrl',
+        'licenseNote', 'lastVerifiedDate', 'infoStatus', 'aiTranslationMeta',
+        'relatedModels', 'partNumbers', 'contributorId', 'contributorName',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'name', 'nameKo', 'manufacturer', 'brand', 'modelNumber',
+        'gtin', 'category', 'summaryEn', 'summaryKo', 'sourceLanguage', 'specs',
+        'officialPageUrl', 'documents', 'sourceName', 'sourceUrl',
+        'licenseNote', 'lastVerifiedDate', 'infoStatus', 'aiTranslationMeta',
+        'relatedModels', 'partNumbers', 'imageUrl', 'imageAttribution',
+        'contributorId', 'contributorName', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+      && data.nameKo is string && data.nameKo.size() >= 1 && data.nameKo.size() <= 200
+      && data.manufacturer is string && data.manufacturer.size() >= 1 && data.manufacturer.size() <= 140
+      && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 140
+      && data.modelNumber is string && data.modelNumber.size() >= 1 && data.modelNumber.size() <= 100
+      && (!data.keys().hasAny(['gtin']) || (data.gtin is string && data.gtin.size() <= 32))
+      && isValidCategory(data.category)
+      && data.summaryEn is string && data.summaryEn.size() <= 3000
+      && data.summaryKo is string && data.summaryKo.size() <= 3000
+      && data.sourceLanguage is string && (
+        data.sourceLanguage == 'en' || data.sourceLanguage == 'ko' ||
+        data.sourceLanguage == 'ja' || data.sourceLanguage == 'de' || data.sourceLanguage == 'zh'
+      )
+      && data.specs is list && data.specs.size() <= 25 && (data.specs.size() == 0 || data.specs[0] is map)
+      && isValidUrl(data.officialPageUrl)
+      && data.documents is list && data.documents.size() <= 12 && (data.documents.size() == 0 || data.documents[0] is map)
+      && data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 140
+      && isValidUrl(data.sourceUrl)
+      && data.licenseNote is string && data.licenseNote.size() <= 300
+      && data.lastVerifiedDate is string && data.lastVerifiedDate.size() <= 30
+      && isValidInfoStatus(data.infoStatus)
+      && data.aiTranslationMeta is map
+      && data.aiTranslationMeta.keys().hasAll(['translatedTo', 'generatedAt', 'reviewStatus', 'hasSafetyWarning'])
+      && data.aiTranslationMeta.keys().hasOnly(['translatedTo', 'generatedAt', 'reviewStatus', 'hasSafetyWarning'])
+      && data.aiTranslationMeta.translatedTo is string && data.aiTranslationMeta.translatedTo.size() <= 20
+      && data.aiTranslationMeta.generatedAt is string && data.aiTranslationMeta.generatedAt.size() <= 40
+      && data.aiTranslationMeta.reviewStatus is string && (
+        data.aiTranslationMeta.reviewStatus == 'reviewed' ||
+        data.aiTranslationMeta.reviewStatus == 'unreviewed_ai_draft' ||
+        data.aiTranslationMeta.reviewStatus == 'human_authored'
+      )
+      && data.aiTranslationMeta.hasSafetyWarning is bool
+      && data.relatedModels is list && data.relatedModels.size() <= 12 && (data.relatedModels.size() == 0 || (data.relatedModels[0] is string && data.relatedModels[0].size() <= 100))
+      && data.partNumbers is list && data.partNumbers.size() <= 12 && (data.partNumbers.size() == 0 || (data.partNumbers[0] is string && data.partNumbers[0].size() <= 100))
+      && (!data.keys().hasAny(['imageUrl']) || isValidUrl(data.imageUrl))
+      && (!data.keys().hasAny(['imageAttribution']) || (data.imageAttribution is string && data.imageAttribution.size() <= 200))
+      && data.contributorId is string && data.contributorId.size() >= 1 && data.contributorId.size() <= 128
+      && data.contributorName is string && data.contributorName.size() >= 1 && data.contributorName.size() <= 100
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+        'id', 'productId', 'productName', 'reportType',
+        'fieldTarget', 'description', 'status',
+        'reporterId', 'reporterName', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'productId', 'productName', 'reportType',
+        'fieldTarget', 'description', 'suggestedValue', 'evidenceUrl',
+        'status', 'reporterId', 'reporterName', 'createdAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.productId)
+      && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 200
+      && data.reportType is string && (
+        data.reportType == 'spec_error' ||
+        data.reportType == 'broken_link' ||
+        data.reportType == 'model_mismatch' ||
+        data.reportType == 'translation_error' ||
+        data.reportType == 'missing_manual'
+      )
+      && data.fieldTarget is string && data.fieldTarget.size() >= 1 && data.fieldTarget.size() <= 100
+      && data.description is string && data.description.size() >= 5 && data.description.size() <= 2000
+      && (!data.keys().hasAny(['suggestedValue']) || (data.suggestedValue is string && data.suggestedValue.size() <= 1000))
+      && (!data.keys().hasAny(['evidenceUrl']) || isValidUrl(data.evidenceUrl))
+      && data.status is string && (data.status == 'open' || data.status == 'resolved' || data.status == 'dismissed')
+      && data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128
+      && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 100
+      && data.createdAt is timestamp;
+    }
+
+    function isValidClaim(data) {
+      return data.keys().hasAll([
+        'id', 'productId', 'companyName', 'officialDomain',
+        'contactEmail', 'status', 'claimantId', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'productId', 'companyName', 'officialDomain',
+        'contactEmail', 'notes', 'status', 'claimantId', 'createdAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.productId)
+      && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 140
+      && data.officialDomain is string && data.officialDomain.size() >= 3 && data.officialDomain.size() <= 140
+      && data.contactEmail is string && data.contactEmail.size() >= 5 && data.contactEmail.size() <= 200 && data.contactEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+      && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 1000))
+      && data.status is string && (data.status == 'pending' || data.status == 'approved' || data.status == 'rejected')
+      && data.claimantId is string && data.claimantId.size() >= 1 && data.claimantId.size() <= 128
+      && data.createdAt is timestamp;
+    }
+
+    function isValidSavedProduct(data) {
+      return data.keys().hasAll(['productId', 'productName', 'modelNumber', 'savedAt'])
+      && data.keys().hasOnly(['productId', 'productName', 'modelNumber', 'savedAt'])
+      && isValidId(data.productId)
+      && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 200
+      && data.modelNumber is string && data.modelNumber.size() >= 1 && data.modelNumber.size() <= 100
+      && data.savedAt is timestamp;
+    }
+
+    // 1. Open Product Intelligence Dossiers
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+
+      allow create: if (
+        isEmailVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().id == productId
+        && incoming().contributorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isValidPublicInfoStatus(incoming().infoStatus))
+      );
+
+      allow update: if (
+        isEmailVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().id == existing().id
+        && incoming().contributorId == existing().contributorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().contributorId == request.auth.uid
+            && isValidPublicInfoStatus(incoming().infoStatus)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'nameKo', 'manufacturer', 'brand', 'modelNumber', 'gtin',
+              'category', 'summaryEn', 'summaryKo', 'sourceLanguage', 'specs',
+              'officialPageUrl', 'documents', 'sourceName', 'sourceUrl',
+              'licenseNote', 'lastVerifiedDate', 'infoStatus', 'aiTranslationMeta',
+              'relatedModels', 'partNumbers', 'imageUrl', 'imageAttribution', 'updatedAt'
+            ])
+          )
+        )
+      );
+
+      allow delete: if isAdmin() || (isEmailVerified() && existing().contributorId == request.auth.uid);
+    }
+
+    // 2. Public Transparent Error & Correction Reports (No PII)
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId);
+      allow list: if true;
+
+      allow create: if (
+        isEmailVerified()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+      );
+
+      allow update: if (
+        isAdmin()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && existing().status == 'open'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // 3. Manufacturer Ownership Claims (PII Isolated: contactEmail)
+    match /claims/{claimId} {
+      allow get: if isValidId(claimId) && isSignedIn() && (existing().claimantId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.claimantId == request.auth.uid || isAdmin());
+
+      allow create: if (
+        isEmailVerified()
+        && isValidId(claimId)
+        && isValidClaim(incoming())
+        && incoming().id == claimId
+        && incoming().claimantId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+      );
+
+      allow update: if (
+        isAdmin()
+        && isValidId(claimId)
+        && isValidClaim(incoming())
+        && existing().status == 'pending'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+      );
+
+      allow delete: if isAdmin() || (isEmailVerified() && existing().claimantId == request.auth.uid);
+    }
+
+    // 4. Private User Bookmarks
+    match /users/{userId}/saved/{productId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(productId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if (
+        isEmailVerified()
+        && request.auth.uid == userId
+        && isValidId(productId)
+        && isValidSavedProduct(incoming())
+        && incoming().productId == productId
+        && incoming().savedAt == request.time
+      );
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(productId);
+    }
+
+    // 5. Admin Registry (Read-only for security checks)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && request.auth.uid == adminId;
+    }
+  }
+}

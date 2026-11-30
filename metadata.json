@@ -1,0 +1,8 @@
+{
+  "name": "82SHOPS — Open Global Product Intelligence",
+  "description": "Public-interest global product OSINT platform connecting verified technical specifications, official manuals, model graphs, and transparent multilingual AI translations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

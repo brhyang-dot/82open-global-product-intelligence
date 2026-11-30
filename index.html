@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- Primary SEO Meta Tags -->
+    <title>82SHOPS — Open Global Product Intelligence | 세계의 제품 지식을, 누구나 자기 언어로</title>
+    <meta name="title" content="82SHOPS — Open Global Product Intelligence | 세계의 제품 지식을, 누구나 자기 언어로" />
+    <meta name="description" content="제조사에 종속되지 않은 공익형 글로벌 제품 OSINT 플랫폼. 공식 매뉴얼, 모델 번호·부품 호환 관계, 출처 투명성, 다국어 AI 기술 번역을 무료로 검색하고 확인하세요." />
+    <meta name="keywords" content="82SHOPS, Open Product Intelligence, 제품 매뉴얼, 기술 사양서, 모델번호 검색, 부품 호환성, 다국어 매뉴얼, 제품 OSINT, industrial datasheet, product manual" />
+    <meta name="author" content="82SHOPS Open Product Intelligence" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://portal.82shops.com/" />
+    <link rel="alternate" hreflang="ko" href="https://portal.82shops.com/?lang=ko" />
+    <link rel="alternate" hreflang="en" href="https://portal.82shops.com/?lang=en" />
+    <link rel="alternate" hreflang="x-default" href="https://portal.82shops.com/" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+
+    <!-- Fonts: Plus Jakarta Sans (Display) + DM Sans (Body) + IBM Plex Mono (Tabular Technical Data) + Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+    <!-- Open Graph / Social -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://portal.82shops.com/" />
+    <meta property="og:title" content="82SHOPS — Open Global Product Intelligence" />
+    <meta property="og:description" content="세계의 제품 지식을, 누구나 자기 언어로. 모델별 공식 사양서, 매뉴얼 원문 출처, 다국어 기술 안내." />
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary" />
+    <meta property="twitter:url" content="https://portal.82shops.com/" />
+    <meta property="twitter:title" content="82SHOPS — Open Global Product Intelligence" />
+    <meta property="twitter:description" content="세계의 제품 지식을, 누구나 자기 언어로. 공익형 글로벌 제품 지식망." />
+
+    <!-- Schema.org JSON-LD -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://portal.82shops.com/#website",
+          "url": "https://portal.82shops.com/",
+          "name": "82SHOPS Open Global Product Intelligence",
+          "description": "Public-interest open product knowledge network linking model identifiers, official technical manuals, provenance, and multilingual explanations.",
+          "inLanguage": ["ko-KR", "en-US"],
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://portal.82shops.com/?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
+        },
+        {
+          "@type": "Organization",
+          "@id": "https://portal.82shops.com/#organization",
+          "name": "82SHOPS",
+          "url": "https://portal.82shops.com/",
+          "logo": "https://portal.82shops.com/favicon.png",
+          "email": "sockopower@gmail.com",
+          "contactPoint": {
+            "@type": "ContactPoint",
+            "email": "sockopower@gmail.com",
+            "contactType": "public-interest product data & copyright inquiries"
+          }
+        }
+      ]
+    }
+    </script>
+
+    <!-- Google Analytics 4 -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-JSVR1YK1JC"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-JSVR1YK1JC', { send_page_view: true });
+
+      document.addEventListener('osint-event', function(e) {
+        if (!e.detail || !e.detail.name) return;
+        gtag('event', e.detail.name, e.detail.params || {});
+      });
+    </script>
+  </head>
+  <body class="bg-[#F8FAFC] text-[#0F172A] antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "ProductDossier": {
+      "title": "ProductDossier",
+      "description": "Open global product intelligence dossier with verified source provenance, specs, manuals, and multilingual metadata",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique stable slug/ID for the product dossier",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Official product name in primary/international language",
+          "maxLength": 200
+        },
+        "nameKo": {
+          "type": "string",
+          "description": "Product name in Korean",
+          "maxLength": 200
+        },
+        "manufacturer": {
+          "type": "string",
+          "description": "Official manufacturer legal/common name",
+          "maxLength": 140
+        },
+        "brand": {
+          "type": "string",
+          "description": "Brand name",
+          "maxLength": 140
+        },
+        "modelNumber": {
+          "type": "string",
+          "description": "Primary model identifier",
+          "maxLength": 100
+        },
+        "gtin": {
+          "type": "string",
+          "description": "Optional GS1 GTIN / EAN / UPC identifier",
+          "maxLength": 32
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "industrial_components",
+            "electronics_instruments",
+            "tools_maintenance",
+            "repair_parts"
+          ],
+          "description": "Initial narrow pilot domain category"
+        },
+        "summaryEn": {
+          "type": "string",
+          "description": "At-a-glance technical overview in English",
+          "maxLength": 3000
+        },
+        "summaryKo": {
+          "type": "string",
+          "description": "At-a-glance technical overview in Korean",
+          "maxLength": 3000
+        },
+        "sourceLanguage": {
+          "type": "string",
+          "enum": ["en", "ko", "ja", "de", "zh"],
+          "description": "Original source document language"
+        },
+        "specs": {
+          "type": "array",
+          "description": "Structured technical specifications with units and source references"
+        },
+        "officialPageUrl": {
+          "type": "string",
+          "description": "Official manufacturer product page URL",
+          "maxLength": 500
+        },
+        "documents": {
+          "type": "array",
+          "description": "Linked official manuals, datasheets, and installation guides"
+        },
+        "sourceName": {
+          "type": "string",
+          "description": "Originating source domain or organization",
+          "maxLength": 140
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "Canonical source URL",
+          "maxLength": 500
+        },
+        "licenseNote": {
+          "type": "string",
+          "description": "Copyright and redistribution permission classification",
+          "maxLength": 300
+        },
+        "lastVerifiedDate": {
+          "type": "string",
+          "description": "ISO date of last verification",
+          "maxLength": 30
+        },
+        "infoStatus": {
+          "type": "string",
+          "enum": [
+            "manufacturer_provided",
+            "official_verified",
+            "public_source",
+            "community_reported",
+            "unverified"
+          ],
+          "description": "Information verification and provenance tier"
+        },
+        "aiTranslationMeta": {
+          "type": "object",
+          "properties": {
+            "translatedTo": { "type": "string", "maxLength": 20 },
+            "generatedAt": { "type": "string", "maxLength": 40 },
+            "reviewStatus": { "type": "string", "enum": ["reviewed", "unreviewed_ai_draft", "human_authored"] },
+            "hasSafetyWarning": { "type": "boolean" }
+          },
+          "required": ["translatedTo", "generatedAt", "reviewStatus", "hasSafetyWarning"]
+        },
+        "relatedModels": {
+          "type": "array",
+          "description": "Linked compatible or variant model numbers"
+        },
+        "partNumbers": {
+          "type": "array",
+          "description": "Alternate manufacturer/regional part numbers"
+        },
+        "contributorId": {
+          "type": "string",
+          "description": "UID of submitting user",
+          "maxLength": 128
+        },
+        "contributorName": {
+          "type": "string",
+          "description": "Public attribution name of contributor",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "nameKo",
+        "manufacturer",
+        "brand",
+        "modelNumber",
+        "category",
+        "summaryEn",
+        "summaryKo",
+        "sourceLanguage",
+        "specs",
+        "officialPageUrl",
+        "documents",
+        "sourceName",
+        "sourceUrl",
+        "licenseNote",
+        "lastVerifiedDate",
+        "infoStatus",
+        "aiTranslationMeta",
+        "relatedModels",
+        "partNumbers",
+        "contributorId",
+        "contributorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CorrectionReport": {
+      "title": "CorrectionReport",
+      "description": "Community error report or missing manual submission without PII",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "maxLength": 200 },
+        "reportType": {
+          "type": "string",
+          "enum": ["spec_error", "broken_link", "model_mismatch", "translation_error", "missing_manual"]
+        },
+        "fieldTarget": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "suggestedValue": { "type": "string", "maxLength": 1000 },
+        "evidenceUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "reporterName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "productId",
+        "productName",
+        "reportType",
+        "fieldTarget",
+        "description",
+        "status",
+        "reporterId",
+        "reporterName",
+        "createdAt"
+      ]
+    },
+    "OwnershipClaim": {
+      "title": "OwnershipClaim",
+      "description": "PII-isolated manufacturer ownership claim request",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "officialDomain": { "type": "string", "maxLength": 140 },
+        "contactEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "claimantId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "productId",
+        "companyName",
+        "officialDomain",
+        "contactEmail",
+        "status",
+        "claimantId",
+        "createdAt"
+      ]
+    },
+    "SavedProduct": {
+      "title": "SavedProduct",
+      "description": "Private user bookmark for a product dossier",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "maxLength": 200 },
+        "modelNumber": { "type": "string", "maxLength": 100 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "modelNumber", "savedAt"]
+    }
+  },
+  "firestore": {
+    "products/{productId}": {
+      "schema": "ProductDossier",
+      "description": "Public open product intelligence dossiers"
+    },
+    "reports/{reportId}": {
+      "schema": "CorrectionReport",
+      "description": "Public transparent error reports and correction logs (PII-free)"
+    },
+    "claims/{claimId}": {
+      "schema": "OwnershipClaim",
+      "description": "Private manufacturer ownership verification claims containing contactEmail PII"
+    },
+    "users/{userId}/saved/{productId}": {
+      "schema": "SavedProduct",
+      "description": "Private per-user saved product bookmarks"
+    }
+  }
+}
