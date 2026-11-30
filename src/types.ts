@@ -1,5 +1,18 @@
 export type UILanguage = 'ko' | 'en';
 
+/** Top-level destinations. Each maps to a real, crawlable path (see src/router.ts). */
+export type AppView =
+  | 'catalog'
+  | 'submit'
+  | 'compare'
+  | 'methodology'
+  | 'knowledge'
+  | 'privacy'
+  | 'terms'
+  | 'rights'
+  | 'admin'
+  | 'notfound';
+
 export type ProductCategory =
   | 'industrial_components'
   | 'electronics_instruments'

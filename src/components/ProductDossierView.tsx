@@ -12,6 +12,7 @@ import {
   Link2,
   QrCode,
   Scale,
+  Search,
   Send,
   ShieldCheck,
   ThumbsDown,
@@ -25,6 +26,9 @@ import {
 } from '../types';
 import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY } from '../i18n/translations';
 import { safeExternalHref } from '../utils/urlSafety';
+import { productPath, searchPath } from '../router';
+import { IMAGE_DISCLOSURE_EN, IMAGE_DISCLOSURE_KO } from '../data/productAssets';
+import { LICENCE_NAME, LICENCE_URL } from '../data/siteConfig';
 import ProductSchematicVisual from './ProductSchematicVisual';
 import QrShareModal from './QrShareModal';
 import ReportErrorModal from './ReportErrorModal';
@@ -244,9 +248,18 @@ export default function ProductDossierView({
       : product.summaryEn;
 
   const productReports = reports.filter((r) => r.productId === product.id);
-  const relatedDossiers = product.relatedModels
-    .map((relId) => allProducts.find((p) => p.id === relId))
-    .filter((p): p is ProductDossier => Boolean(p));
+  // Every recorded relation is reachable: a known dossier links to its own
+  // /p/:id page, an unknown identifier links to a catalog search for it.
+  const relatedEntries = product.relatedModels.map((key) => {
+    const lowered = key.toLowerCase();
+    const resolved =
+      allProducts.find((p) => p.id === key) ||
+      allProducts.find(
+        (p) => p.modelNumber.toLowerCase() === lowered || p.gtin === key
+      ) ||
+      null;
+    return { key, product: resolved };
+  });
 
   const statusTextColor =
     statusInfo.tone === 'emerald'
@@ -423,11 +436,10 @@ export default function ProductDossierView({
                     <ExternalLink size={13} />
                   </a>
 
-                  {product.imageAttribution && (
-                    <span className="text-[11px] text-slate-400">
-                      {product.imageAttribution}
-                    </span>
-                  )}
+                  <span className="text-[11px] text-slate-400 leading-relaxed">
+                    {product.imageAttribution ? `${product.imageAttribution} · ` : ''}
+                    {lang === 'ko' ? IMAGE_DISCLOSURE_KO : IMAGE_DISCLOSURE_EN}
+                  </span>
                 </div>
               </div>
             </div>
@@ -810,7 +822,34 @@ export default function ProductDossierView({
                 <dt className="text-slate-500">{lang === 'ko' ? '저작권·이용허락 기준' : 'License & Scope'}</dt>
                 <dd className="text-slate-700 leading-relaxed">{product.licenseNote}</dd>
               </div>
+              <div className="py-2.5 space-y-1">
+                <dt className="text-slate-500">{lang === 'ko' ? '공개 범위' : 'Open licence'}</dt>
+                <dd className="text-slate-700 leading-relaxed">
+                  {lang === 'ko'
+                    ? '서지 메타데이터·요약·번역 초안: '
+                    : 'Metadata, summaries & translation drafts: '}
+                  <a
+                    href={LICENCE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono underline hover:text-blue-700"
+                  >
+                    {LICENCE_NAME}
+                  </a>
+                  {' · '}
+                  {lang === 'ko'
+                    ? '공식 매뉴얼 원문의 권리는 각 제조사에 있습니다.'
+                    : 'original manuals remain with their manufacturers.'}
+                </dd>
+              </div>
             </dl>
+
+            <a
+              href={lang === 'ko' ? '/rights' : '/en/rights'}
+              className="block text-[11px] text-slate-500 hover:text-blue-700 underline"
+            >
+              {lang === 'ko' ? '저작권·정정·권리침해 신고 절차 보기' : 'Copyright, corrections & takedown process'}
+            </a>
 
             {/* Certifications (Strictly shown only when certifying body & certificate # exist) */}
             {product.certifications && product.certifications.length > 0 && (
@@ -878,29 +917,46 @@ export default function ProductDossierView({
                 {lang === 'ko' ? '연결된 호환·비교 모델' : 'Linked Variants & Compatible Units'}
               </div>
 
-              {relatedDossiers.length === 0 ? (
+              {relatedEntries.length === 0 ? (
                 <p className="text-xs text-slate-500">
                   {lang === 'ko' ? '연결된 파생 모델이 아직 없습니다.' : 'No linked models recorded yet.'}
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {relatedDossiers.map((rel) => (
-                    <button
-                      key={rel.id}
-                      type="button"
-                      onClick={() => onSelectProduct(rel.id)}
+                  {relatedEntries.map(({ key, product: rel }) => (
+                    <a
+                      key={key}
+                      href={rel ? productPath(rel.id, lang) : searchPath(key, lang)}
+                      onClick={
+                        rel
+                          ? (event) => {
+                              event.preventDefault();
+                              onSelectProduct(rel.id);
+                            }
+                          : undefined
+                      }
                       className="w-full text-left p-3 rounded-lg border border-slate-200 hover:border-blue-700 bg-slate-50/70 hover:bg-white transition-colors flex items-center justify-between gap-2 cursor-pointer"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-mono font-semibold text-slate-900 truncate">
-                          {rel.brand} · {rel.modelNumber}
+                          {rel ? `${rel.brand} · ${rel.modelNumber}` : key}
                         </div>
                         <div className="text-xs text-slate-600 truncate">
-                          {lang === 'ko' ? rel.nameKo : rel.name}
+                          {rel
+                            ? lang === 'ko'
+                              ? rel.nameKo
+                              : rel.name
+                            : lang === 'ko'
+                            ? '이 사이트에 아직 도감이 없습니다 · 모델 검색'
+                            : 'No dossier yet · search this identifier'}
                         </div>
                       </div>
-                      <Link2 size={14} className="text-slate-400 shrink-0" />
-                    </button>
+                      {rel ? (
+                        <Link2 size={14} className="text-slate-400 shrink-0" />
+                      ) : (
+                        <Search size={14} className="text-slate-400 shrink-0" />
+                      )}
+                    </a>
                   ))}
                 </div>
               )}

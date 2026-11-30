@@ -82,7 +82,7 @@ export default function KnowledgeView({
   onOpenSubmit,
 }: KnowledgeViewProps) {
   const [activeTopic, setActiveTopic] = useState<KnowledgeSection>(initialSection);
-  const [gtinInput, setGtinInput] = useState('4548583892104');
+  const [gtinInput, setGtinInput] = useState('4547648405829');
 
   useEffect(() => {
     setActiveTopic(initialSection);
@@ -332,7 +332,7 @@ export default function KnowledgeView({
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-slate-400">{lang === 'ko' ? '예시:' : 'Samples:'}</span>
                 {[
-                  { label: 'OMRON', code: '4548583892104' },
+                  { label: 'OMRON', code: '4547648405829' },
                   { label: 'Fluke 87V', code: '0095969236324' },
                   { label: 'SKF 6205', code: '07316577019806' },
                 ].map((sample) => (
@@ -361,7 +361,7 @@ export default function KnowledgeView({
                   type="text"
                   value={gtinInput}
                   onChange={(e) => setGtinInput(e.target.value)}
-                  placeholder="4548583892104"
+                  placeholder="4547648405829"
                   className="w-full border border-slate-300 focus:border-blue-700 rounded-lg px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 outline-none"
                 />
               </div>

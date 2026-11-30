@@ -30,9 +30,40 @@ service cloud.firestore {
 
     function isAdmin() {
       return isEmailVerified() && (
-        request.auth.token.email == 'slynderk@gmail.com'
+        request.auth.token.email == 'sockopower@gmail.com'
+        || request.auth.token.email == 'slynderk@gmail.com'
         || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
+    }
+
+    // Reserved pilot dossier IDs (src/data/seedProducts.ts).
+    // Curated records may only be created or changed by an administrator or by
+    // the server-side seed (IAM, bypasses rules), never by a browser client.
+    function isReservedSeedId(id) {
+      return [
+        'omron-e2e-x2d1-n',
+        'fluke-87v-multimeter',
+        'makita-dhp486z-drill',
+        'skf-6205-2rsh',
+        'smc-sy5120-5lzd-01',
+        'siemens-logo8-24rce',
+        'mitsubishi-fr-e800',
+        'keyence-iv3-g500ca',
+        'keysight-dsox1204g',
+        'rigol-ds1054z',
+        'meanwell-lrs-350-24',
+        'bosch-gll-3-80-cg',
+        'milwaukee-m18-fmtiw2f12',
+        'hilti-te-6-a22',
+        'noctua-nf-a12x25-pwm',
+        'skf-6205-2z',
+        'omron-e2e-x3d1-n'
+      ].hasAny([id]);
+    }
+
+    // Seed records are attributed to this fixed curator id by the server seed.
+    function isSeedCuratorId(id) {
+      return id == 'seed-curator';
     }
 
     function isValidUrl(val) {
@@ -197,9 +228,10 @@ service cloud.firestore {
         && isValidProduct(incoming())
         && incoming().id == productId
         && incoming().contributorId == request.auth.uid
+        && !isSeedCuratorId(incoming().contributorId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (isAdmin() || isValidPublicInfoStatus(incoming().infoStatus))
+        && (isAdmin() || (isValidPublicInfoStatus(incoming().infoStatus) && !isReservedSeedId(productId)))
       );
 
       allow update: if (
@@ -213,7 +245,8 @@ service cloud.firestore {
         && (
           isAdmin()
           || (
-            existing().contributorId == request.auth.uid
+            !isReservedSeedId(productId)
+            && existing().contributorId == request.auth.uid
             && isValidPublicInfoStatus(incoming().infoStatus)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'nameKo', 'manufacturer', 'brand', 'modelNumber', 'gtin',
@@ -226,7 +259,11 @@ service cloud.firestore {
         )
       );
 
-      allow delete: if isAdmin() || (isEmailVerified() && existing().contributorId == request.auth.uid);
+      allow delete: if isAdmin() || (
+        isEmailVerified()
+        && !isReservedSeedId(productId)
+        && existing().contributorId == request.auth.uid
+      );
     }
 
     // 2. Public Transparent Error & Correction Reports (No PII)
@@ -257,8 +294,9 @@ service cloud.firestore {
 
     // 3. Manufacturer Ownership Claims (PII Isolated: contactEmail)
     match /claims/{claimId} {
-      allow get: if isValidId(claimId) && isSignedIn() && (existing().claimantId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (resource.data.claimantId == request.auth.uid || isAdmin());
+      // Admins can review every claim; a claimant can read their own.
+      allow get: if isValidId(claimId) && (isAdmin() || (isSignedIn() && existing().claimantId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.claimantId == request.auth.uid);
 
       allow create: if (
         isEmailVerified()

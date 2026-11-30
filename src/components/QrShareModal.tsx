@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, Download, X } from 'lucide-react';
 import { ProductDossier, UILanguage } from '../types';
+import { productShareUrl } from '../router';
+import { LICENCE_NAME, SITE_ORIGIN } from '../data/siteConfig';
 
 interface QrShareModalProps {
   product: ProductDossier;
@@ -15,9 +17,9 @@ export default function QrShareModal({ product, lang, onClose }: QrShareModalPro
   const [qrSvg, setQrSvg] = useState<string>('');
   const [copied, setCopied] = useState(false);
 
-  const baseOrigin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://portal.82shops.com';
-  const shareUrl = `${baseOrigin}/?product=${encodeURIComponent(product.id)}&lang=${shareLang}`;
+  // Always the canonical public dossier path on the public domain — never the
+  // run.app preview host people may be looking at right now.
+  const shareUrl = productShareUrl(product.id, shareLang);
   const gs1Link = product.gtin ? `https://id.gs1.org/01/${product.gtin}` : null;
 
   useEffect(() => {
@@ -170,10 +172,21 @@ export default function QrShareModal({ product, lang, onClose }: QrShareModalPro
           </div>
 
           {gs1Link && (
-            <div className="text-[11px] text-slate-500 font-mono truncate">
-              GS1 Digital Link Ref: {gs1Link}
+            <div className="space-y-1 text-[11px] text-slate-500">
+              <div className="font-mono truncate">
+                {lang === 'ko' ? 'GS1 바코드 진입점: ' : 'GS1 barcode resolver: '}
+                <a href={`${SITE_ORIGIN}/01/${product.gtin}`} className="underline hover:text-slate-800" target="_blank" rel="noopener noreferrer">
+                  {SITE_ORIGIN}/01/{product.gtin}
+                </a>
+              </div>
+              <div className="font-mono truncate text-slate-400">{gs1Link}</div>
             </div>
           )}
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            {lang === 'ko'
+              ? `고유 실경로 링크입니다. 서지 메타데이터·요약은 ${LICENCE_NAME}, 원문 매뉴얼 권리는 각 제조사에 있습니다.`
+              : `This is the dossier's own canonical path. Metadata and summaries are ${LICENCE_NAME}; manuals remain with their manufacturers.`}
+          </p>
         </div>
 
         {/* Download Actions */}

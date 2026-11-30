@@ -10,6 +10,7 @@ import {
   PlusCircle,
   Scale,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -17,12 +18,12 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
-  Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import {
@@ -35,8 +36,18 @@ import {
   signInWithPopup,
   signOut,
 } from './firebase';
-import { PILOT_CATALOG } from './data/pilotCatalog';
+import { PILOT_CATALOG, SEED_PRODUCT_ID_SET } from './data/pilotCatalog';
+import { normalizeProductRecord, toIsoDate } from './data/productRecord';
 import { PRODUCT_VISUALS } from './data/productAssets';
+import {
+  ADMIN_EMAILS,
+  CONTACT_EMAIL,
+  LICENCE_NAME,
+  LICENCE_URL,
+  OPERATING_PRINCIPLES_EN,
+  OPERATING_PRINCIPLES_KO,
+} from './data/siteConfig';
+import { parseRoute, routePath, type RouteState } from './router';
 import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY } from './i18n/translations';
 import {
   CorrectionReport,
@@ -46,51 +57,26 @@ import {
   ReportType,
   UILanguage,
 } from './types';
-import TopBar, { AppView } from './components/TopBar';
+import TopBar from './components/TopBar';
 import ProductCard from './components/ProductCard';
 import ProductDossierView from './components/ProductDossierView';
 import SourceImportView from './components/SourceImportView';
 import CompareView from './components/CompareView';
 import MethodologyView from './components/MethodologyView';
 import KnowledgeView, { KnowledgeSection } from './components/KnowledgeView';
+import LegalView, { type LegalKind } from './components/LegalView';
+import AdminReviewView from './components/AdminReviewView';
+import type { AppView } from './types';
 
-function parseUrlState(): {
-  lang: UILanguage;
-  view: AppView;
-  productId: string | null;
-  q: string;
-} {
-  if (typeof window === 'undefined') {
-    return { lang: 'ko', view: 'catalog', productId: null, q: '' };
-  }
-  const params = new URLSearchParams(window.location.search);
-  const rawLang = params.get('lang');
-  const lang: UILanguage = rawLang === 'en' ? 'en' : 'ko';
-  const rawView = params.get('view');
-  const view: AppView =
-    rawView === 'submit' ||
-    rawView === 'compare' ||
-    rawView === 'methodology' ||
-    rawView === 'knowledge'
-      ? rawView
-      : 'catalog';
-  const productId = params.get('product') || null;
-  const q = params.get('q') || '';
-  return { lang, view, productId, q };
-}
+const EMPTY_ROUTE: RouteState = { lang: 'ko', view: 'catalog', productId: null, q: '' };
 
-function formatTimestampDate(val: unknown): string {
-  if (val instanceof Timestamp) {
-    return val.toDate().toISOString().split('T')[0];
-  }
-  if (typeof val === 'string' && val.length >= 10) {
-    return val.slice(0, 10);
-  }
-  return new Date().toISOString().split('T')[0];
+function currentRoute(): RouteState {
+  if (typeof window === 'undefined') return EMPTY_ROUTE;
+  return parseRoute(window.location.pathname, window.location.search);
 }
 
 export default function App() {
-  const initial = useMemo(() => parseUrlState(), []);
+  const initial = useMemo(() => currentRoute(), []);
 
   const [lang, setLang] = useState<UILanguage>(initial.lang);
   const [activeView, setActiveView] = useState<AppView>(initial.view);
@@ -105,6 +91,7 @@ export default function App() {
   const [knowledgeTopic, setKnowledgeTopic] = useState<KnowledgeSection>('all');
 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [firestoreProducts, setFirestoreProducts] = useState<ProductDossier[]>([]);
   const [firestoreReports, setFirestoreReports] = useState<CorrectionReport[]>([]);
   const [savedProductIds, setSavedProductIds] = useState<string[]>([]);
@@ -122,30 +109,39 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMsg]);
 
-  // Sync URL query params for shareable deep links & SEO
+  /** Apply a route to state and to the address bar (push = new history entry). */
+  const go = useCallback(
+    (next: RouteState, mode: 'push' | 'replace' = 'push') => {
+      setLang(next.lang);
+      setActiveView(next.view);
+      setSelectedProductId(next.productId);
+      setSearchQuery(next.q);
+      setSearchDraft(next.q);
+      if (typeof window !== 'undefined') {
+        const target = routePath(next);
+        const here = `${window.location.pathname}${window.location.search}`;
+        if (target !== here) {
+          window.history[mode === 'push' ? 'pushState' : 'replaceState']({}, '', target);
+        }
+      }
+    },
+    []
+  );
+
+  // Keep /?q= in step with the search box without adding history entries
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams();
-    if (lang !== 'ko') params.set('lang', lang);
-    if (selectedProductId) {
-      params.set('product', selectedProductId);
-    } else if (activeView !== 'catalog') {
-      params.set('view', activeView);
-    }
-    if (!selectedProductId && activeView === 'catalog' && searchQuery.trim()) {
-      params.set('q', searchQuery.trim());
-    }
-    const qs = params.toString();
-    const targetUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-    if (window.location.search !== (qs ? `?${qs}` : '')) {
-      window.history.replaceState(null, '', targetUrl);
+    if (typeof window === 'undefined' || activeView !== 'catalog') return;
+    const target = routePath({ lang, view: 'catalog', productId: selectedProductId, q: searchQuery });
+    const here = `${window.location.pathname}${window.location.search}`;
+    if (target !== here) {
+      window.history.replaceState({}, '', target);
     }
   }, [lang, activeView, selectedProductId, searchQuery]);
 
   // Listen to browser Back/Forward navigation
   useEffect(() => {
     const handlePop = () => {
-      const next = parseUrlState();
+      const next = currentRoute();
       setLang(next.lang);
       setActiveView(next.view);
       setSelectedProductId(next.productId);
@@ -168,49 +164,39 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  // Administrator check: listed email, or an `admins/{uid}` document the account can read itself
+  useEffect(() => {
+    let active = true;
+    if (!currentUser) {
+      setIsAdmin(false);
+      return;
+    }
+    const email = (currentUser.email || '').toLowerCase();
+    if (ADMIN_EMAILS.includes(email)) {
+      setIsAdmin(true);
+      return;
+    }
+    getDoc(doc(db, 'admins', currentUser.uid))
+      .then((snap) => {
+        if (active) setIsAdmin(snap.exists());
+      })
+      .catch(() => {
+        if (active) setIsAdmin(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUser]);
+
   // Public Firestore listener: contributed Product Dossiers
   useEffect(() => {
     const qProducts = query(collection(db, 'products'), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(
       qProducts,
       (snapshot) => {
-        const docs: ProductDossier[] = snapshot.docs.map((snap) => {
-          const d = snap.data();
-          return {
-            id: String(d.id || snap.id),
-            name: String(d.name || ''),
-            nameKo: String(d.nameKo || d.name || ''),
-            manufacturer: String(d.manufacturer || ''),
-            brand: String(d.brand || ''),
-            modelNumber: String(d.modelNumber || ''),
-            gtin: d.gtin ? String(d.gtin) : undefined,
-            partNumbers: Array.isArray(d.partNumbers) ? d.partNumbers.map(String) : [],
-            category: d.category as ProductCategory,
-            summaryEn: String(d.summaryEn || ''),
-            summaryKo: String(d.summaryKo || ''),
-            sourceLanguage: d.sourceLanguage || 'en',
-            specs: Array.isArray(d.specs) ? d.specs : [],
-            officialPageUrl: String(d.officialPageUrl || ''),
-            documents: Array.isArray(d.documents) ? d.documents : [],
-            sourceName: String(d.sourceName || ''),
-            sourceUrl: String(d.sourceUrl || ''),
-            licenseNote: String(d.licenseNote || ''),
-            lastVerifiedDate: String(d.lastVerifiedDate || formatTimestampDate(d.updatedAt)),
-            infoStatus: d.infoStatus as InformationStatus,
-            aiTranslationMeta: d.aiTranslationMeta || {
-              translatedTo: 'ko',
-              generatedAt: formatTimestampDate(d.createdAt),
-              reviewStatus: 'unreviewed_ai_draft',
-              hasSafetyWarning: true,
-            },
-            relatedModels: Array.isArray(d.relatedModels) ? d.relatedModels.map(String) : [],
-            imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
-            imageAttribution: d.imageAttribution ? String(d.imageAttribution) : undefined,
-            contributorId: String(d.contributorId || ''),
-            contributorName: String(d.contributorName || 'Community'),
-            isSeed: false,
-          };
-        });
+        const docs: ProductDossier[] = snapshot.docs.map((snap) =>
+          normalizeProductRecord(snap.id, snap.data() as Record<string, unknown>)
+        );
         setFirestoreProducts(docs);
       },
       (err) => {
@@ -240,7 +226,7 @@ export default function App() {
             status: d.status || 'open',
             reporterId: String(d.reporterId || ''),
             reporterName: String(d.reporterName || 'Community'),
-            createdAtText: formatTimestampDate(d.createdAt),
+            createdAtText: toIsoDate(d.createdAt),
           };
         });
         setFirestoreReports(list);
@@ -268,16 +254,29 @@ export default function App() {
     return () => unsub();
   }, [currentUser]);
 
-  // Merge Firestore community dossiers with Pilot Catalog without duplicates
+  // Catalogue = curated seeds first, then community records.
+  // A seed ID may only be refined by a record owned by the seed curator: any
+  // other document squatting on a seed ID is ignored, so the official dossier
+  // can never be shadowed by a contributor (the rules block the write too).
   const allProducts = useMemo(() => {
     const map = new Map<string, ProductDossier>();
-    for (const p of firestoreProducts) {
-      map.set(p.id, p);
-    }
     for (const seed of PILOT_CATALOG) {
-      if (!map.has(seed.id)) {
-        map.set(seed.id, seed);
+      map.set(seed.id, seed);
+    }
+    for (const remote of firestoreProducts) {
+      const seed = map.get(remote.id);
+      if (seed) {
+        if (remote.contributorId !== 'seed-curator') continue;
+        map.set(remote.id, {
+          ...seed,
+          ...remote,
+          imageUrl: seed.imageUrl || remote.imageUrl,
+          imageAttribution: seed.imageAttribution || remote.imageAttribution,
+          isSeed: true,
+        });
+        continue;
       }
+      map.set(remote.id, remote);
     }
     return Array.from(map.values());
   }, [firestoreProducts]);
@@ -460,12 +459,10 @@ export default function App() {
     const path = `products/${dossier.id}`;
     try {
       await setDoc(doc(db, 'products', dossier.id), payload);
-      setSelectedProductId(dossier.id);
-      setActiveView('catalog');
       showToast(
         lang === 'ko'
-          ? '새 제품 도감이 공개 저장소에 등록되었습니다.'
-          : 'New product dossier published to open repository.'
+          ? '새 제품 도감이 공개 저장소에 등록되었습니다. 공유 QR로 바로 배포할 수 있습니다.'
+          : 'New product dossier published. Share it right away with its QR code.'
       );
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, path);
@@ -589,22 +586,23 @@ export default function App() {
   };
 
   const handleNavigate = (view: AppView) => {
-    setSelectedProductId(null);
-    setActiveView(view);
+    go({ lang, view, productId: null, q: '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenKnowledge = (topic: KnowledgeSection = 'all') => {
     setKnowledgeTopic(topic);
-    setSelectedProductId(null);
-    setActiveView('knowledge');
+    go({ lang, view: 'knowledge', productId: null, q: '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenProduct = (id: string) => {
-    setSelectedProductId(id);
-    setActiveView('catalog');
+    go({ lang, view: 'catalog', productId: id, q: '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLanguageChange = (nextLang: UILanguage) => {
+    go({ lang: nextLang, view: activeView, productId: selectedProductId, q: searchQuery }, 'replace');
   };
 
   const hasActiveFilters =
@@ -621,13 +619,13 @@ export default function App() {
         activeView={selectedProduct ? 'catalog' : activeView}
         onNavigate={handleNavigate}
         onLogoClick={() => {
-          setSelectedProductId(null);
-          setActiveView('catalog');
           resetAllFilters();
+          go({ lang, view: 'catalog', productId: null, q: '' });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         compareCount={compareIds.length}
         lang={lang}
+        onLanguageChange={handleLanguageChange}
       />
 
       {/* Non-intrusive Toast Banner */}
@@ -665,12 +663,58 @@ export default function App() {
             onSubmitReport={handleSubmitReport}
             onSubmitClaim={handleSubmitClaim}
           />
+        ) : activeView === 'privacy' || activeView === 'terms' || activeView === 'rights' ? (
+          <LegalView
+            kind={activeView as LegalKind}
+            lang={lang}
+            onBack={() => handleNavigate('catalog')}
+            onNavigate={handleNavigate}
+          />
+        ) : activeView === 'admin' ? (
+          <AdminReviewView
+            lang={lang}
+            isSignedIn={Boolean(currentUser)}
+            isAdmin={isAdmin}
+            userEmail={currentUser?.email}
+            reports={firestoreReports}
+            onSignIn={handleSignIn}
+            onNavigate={handleNavigate}
+          />
+        ) : activeView === 'notfound' ? (
+          <div className="max-w-2xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
+            <p className="text-xs font-mono text-slate-400">404</p>
+            <h1 className="text-xl font-bold text-slate-900">
+              {lang === 'ko' ? '이 주소에는 등록된 페이지가 없습니다' : 'Nothing is published at this address'}
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {lang === 'ko'
+                ? '주소가 바뀌었거나 모델 식별자가 정확하지 않을 수 있습니다. 모델번호로 다시 검색하거나 전체 도감을 열어보세요.'
+                : 'The address may have changed or the model identifier may be off. Search by model number or open the full catalog.'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => handleNavigate('catalog')}
+                className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                {lang === 'ko' ? '제품 도감으로' : 'Back to catalog'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('rights')}
+                className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                {lang === 'ko' ? '권리·정정 신고' : 'Copyright & corrections'}
+              </button>
+            </div>
+          </div>
         ) : activeView === 'submit' ? (
           <SourceImportView
             lang={lang}
             isSignedIn={Boolean(currentUser)}
             onSignIn={handleSignIn}
             onPublishProduct={handlePublishProduct}
+            onOpenProduct={handleOpenProduct}
             onCancel={() => handleNavigate('catalog')}
           />
         ) : activeView === 'compare' ? (
@@ -870,7 +914,7 @@ export default function App() {
                     <Globe size={13} className="text-slate-400 ml-2 mr-1" />
                     <button
                       type="button"
-                      onClick={() => setLang('ko')}
+                      onClick={() => handleLanguageChange('ko')}
                       className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                         lang === 'ko'
                           ? 'bg-slate-900 text-white'
@@ -881,7 +925,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setLang('en')}
+                      onClick={() => handleLanguageChange('en')}
                       className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                         lang === 'en'
                           ? 'bg-slate-900 text-white'
@@ -1053,6 +1097,24 @@ export default function App() {
       {/* Quiet Public-Interest Footer with Knowledge Base Section */}
       <footer className="bg-white border-t border-slate-200 mt-auto">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8 text-xs text-slate-500">
+          {/* Public-interest operating principles, stated on every page */}
+          <section className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 space-y-2">
+            <div className="flex items-center gap-2 text-slate-900 font-semibold text-xs">
+              <ShieldCheck size={14} className="text-blue-700" />
+              {lang === 'ko' ? '공익 운영 원칙 · 무료 · 광고 없음 · 회원가입 불필요' : 'Public-interest principles · Free · No ads · No account needed'}
+            </div>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 leading-relaxed">
+              {(lang === 'ko' ? OPERATING_PRINCIPLES_KO : OPERATING_PRINCIPLES_EN).map((item) => (
+                <li key={item} className="flex gap-1.5">
+                  <span aria-hidden="true" className="text-slate-300">
+                    —
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
             {/* Brand & Neutrality Charter */}
             <div className="md:col-span-5 space-y-2.5">
@@ -1163,6 +1225,44 @@ export default function App() {
                   </button>
                 </li>
                 <li>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('privacy')}
+                    className="hover:text-slate-900 font-medium cursor-pointer"
+                  >
+                    {lang === 'ko' ? '개인정보 처리방침' : 'Privacy Policy'}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('terms')}
+                    className="hover:text-slate-900 font-medium cursor-pointer"
+                  >
+                    {lang === 'ko' ? '이용약관' : 'Terms of Use'}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('rights')}
+                    className="hover:text-slate-900 font-medium cursor-pointer"
+                  >
+                    {lang === 'ko' ? '저작권·정정·권리침해 신고' : 'Copyright, Corrections & Takedown'}
+                  </button>
+                </li>
+                {isAdmin && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('admin')}
+                      className="hover:text-slate-900 font-medium cursor-pointer"
+                    >
+                      {lang === 'ko' ? '관리자 검토 콘솔' : 'Maintenance console'}
+                    </button>
+                  </li>
+                )}
+                <li>
                   <a
                     href="/api/products/schema"
                     target="_blank"
@@ -1187,6 +1287,10 @@ export default function App() {
               {lang === 'ko'
                 ? '서지 메타데이터 및 요약 공개 범위: CC BY-SA 4.0 · 공식 매뉴얼 원문 권리는 각 제조사에 귀속됩니다.'
                 : 'Bibliographic summaries open under CC BY-SA 4.0 · Original manuals remain copyright of respective manufacturers.'}
+              {lang === 'ko' ? ' ' : ' '}
+              <a href={LICENCE_URL} target="_blank" rel="noopener noreferrer" className="font-mono underline">
+                {LICENCE_NAME}
+              </a>
             </span>
             <span className="font-mono">portal.82shops.com</span>
           </div>

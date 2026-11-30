@@ -1,27 +1,82 @@
 import express from "express";
 import path from "path";
-import { createServer as createViteServer } from "vite";
+import fs from "fs";
+import compression from "compression";
+import { createHash } from "crypto";
+import { createServer as createViteServer, type ViteDevServer } from "vite";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
+import { SEED_PRODUCT_IDS, SEED_PRODUCTS } from "./src/data/seedProducts";
+import { LICENCE_SCOPE_EN, LICENCE_SCOPE_KO, LICENCE_URL, SITE_NAME } from "./src/data/siteConfig";
+import {
+  ensureSeedProducts,
+  fetchPublicProducts,
+  resolveCatalog,
+  resolveProduct,
+  resolveProductByGtin,
+} from "./server/firestore";
+import {
+  buildRobots,
+  buildSitemap,
+  injectIntoTemplate,
+  isMod10ValidGtin,
+  productPageMeta,
+  renderNotFoundPage,
+  viewPageMeta,
+  type PageMeta,
+} from "./server/seo";
+import {
+  CACHE_TTL,
+  cacheGet,
+  cacheKey,
+  cacheSet,
+  cacheStats,
+  newRequestId,
+  publicAiError,
+  takeAiQuota,
+} from "./server/aiGuard";
+import type { ProductDossier, UILanguage } from "./src/types";
 
-const PILOT_PRODUCT_IDS = [
-  "omron-e2e-x2d1-n",
-  "fluke-87v-multimeter",
-  "makita-dhp486z-drill",
-  "skf-6205-2rsh",
-  "smc-sy5120-5lzd-01",
-  "siemens-logo8-24rce",
-  "mitsubishi-fr-e800",
-  "keyence-iv3-g500ca",
-  "keysight-dsox1204g",
-  "rigol-ds1054z",
-  "meanwell-lrs-350-24",
-  "bosch-gll-3-80-cg",
-  "milwaukee-m18-fmtiw2f12",
-  "hilti-te-6-a22",
-  "noctua-nf-a12x25-pwm",
-  "skf-6205-2z",
-  "omron-e2e-x3d1-n"
-];
+/**
+ * Canonical origin for every self-referential URL (sitemap, canonical tags,
+ * hreflang, share links, GS1 redirects).
+ *
+ * `CANONICAL_BASE_URL` wins when set. The AI Studio injected `APP_URL` is
+ * deliberately ignored when it points at a *.run.app host, because that is how
+ * the whole sitemap previously leaked onto the Cloud Run service URL.
+ */
+const DEFAULT_ORIGIN = "https://portal.82shops.com";
+
+function normalizeOrigin(raw: string | undefined): string | null {
+  if (!raw || raw === "MY_APP_URL" || raw === "MY_CANONICAL_URL") return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (host.endsWith(".run.app")) return null;
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return null;
+  }
+}
+
+const CANONICAL_ORIGIN =
+  normalizeOrigin(process.env.CANONICAL_BASE_URL) ||
+  normalizeOrigin(process.env.PUBLIC_SITE_URL) ||
+  DEFAULT_ORIGIN;
+
+/**
+ * Origin used for crawl files. It is the canonical public domain in every case
+ * except local development, so a robots.txt or sitemap served from a preview
+ * host can never advertise that preview host.
+ */
+function seoBaseUrl(req: express.Request): string {
+  const forwardedHost = (req.get("x-forwarded-host") || "").split(",")[0].trim().toLowerCase();
+  const host = (forwardedHost || req.get("host") || "").trim().toLowerCase();
+  if (host.startsWith("localhost") || host.startsWith("127.0.0.1")) {
+    return `http://${host}`;
+  }
+  return CANONICAL_ORIGIN;
+}
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -106,41 +161,17 @@ function isSafePublicHttpUrl(rawUrl: string): boolean {
   }
 }
 
-function getTrustedBaseUrl(req: express.Request): string {
-  const configuredAppUrl = process.env.APP_URL;
-  if (configuredAppUrl && configuredAppUrl !== "MY_APP_URL") {
-    try {
-      const parsed = new URL(configuredAppUrl);
-      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-        return `${parsed.protocol}//${parsed.host}`;
-      }
-    } catch {
-      // Fall back to validated host header below
-    }
-  }
-  const rawHost = (req.get("host") || "").trim();
-  const isSafeHost = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost);
-  const host = isSafeHost ? rawHost : "portal.82shops.com";
-  const protocol = req.secure || req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
-  return `${protocol}://${host}`;
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
 // Sliding-window per-IP rate limiter for server-side Gemini endpoints
 const AI_RATE_LIMIT_WINDOW_MS = 60_000;
 const AI_RATE_LIMIT_MAX_REQUESTS = 25;
 const aiRateLimitMap = new Map<string, number[]>();
 
+function clientIpOf(req: express.Request): string {
+  return req.ip || req.socket.remoteAddress || "unknown";
+}
+
 function aiRateLimiter(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+  const clientIp = clientIpOf(req);
   const now = Date.now();
   const cutoff = now - AI_RATE_LIMIT_WINDOW_MS;
 
@@ -154,8 +185,13 @@ function aiRateLimiter(req: express.Request, res: express.Response, next: expres
 
   const recentHits = (aiRateLimitMap.get(clientIp) || []).filter((t) => t > cutoff);
   if (recentHits.length >= AI_RATE_LIMIT_MAX_REQUESTS) {
+    res.setHeader("Retry-After", "60");
     res.status(429).json({
-      error: "Too many AI requests from this address. Please wait a minute and try again.",
+      error: "RATE_LIMITED",
+      message:
+        "AI 요청이 너무 잦습니다. 1분 후 다시 시도해 주세요. 등록된 사양과 원문 링크는 그대로 열람할 수 있습니다.",
+      messageEn:
+        "Too many AI requests from this address. Please wait a minute. Dossiers and source links stay fully readable.",
     });
     return;
   }
@@ -165,9 +201,79 @@ function aiRateLimiter(req: express.Request, res: express.Response, next: expres
   next();
 }
 
+/** Daily per-IP + global cap so an anonymous AI endpoint cannot run up the bill. */
+function aiDailyQuota(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const quota = takeAiQuota(clientIpOf(req));
+  if (!quota.allowed) {
+    res.setHeader("Retry-After", "3600");
+    res.status(429).json({
+      error: quota.scope === "global" ? "AI_GLOBAL_DAILY_LIMIT" : "AI_DAILY_LIMIT",
+      message:
+        quota.scope === "global"
+          ? "오늘 이 서비스의 AI 처리 한도에 도달했습니다. 도감·사양·원문 링크 열람과 QR 공유는 계속 무료로 이용하실 수 있습니다."
+          : `AI 기능은 IP당 하루 ${quota.limit}회까지 무료로 제공됩니다. 내일 다시 이용해 주세요.`,
+      messageEn:
+        quota.scope === "global"
+          ? "The public AI processing budget for today is spent. Reading dossiers, specs and source links remains free."
+          : `AI features are free up to ${quota.limit} calls per IP per day. Please try again tomorrow.`,
+      scope: quota.scope,
+    });
+    return;
+  }
+  next();
+}
+
+const VIEW_PATHS = new Set([
+  "submit",
+  "compare",
+  "methodology",
+  "knowledge",
+  "privacy",
+  "terms",
+  "rights",
+  "admin",
+]);
+
+type MatchedRoute =
+  | { kind: "product"; id: string; lang: UILanguage }
+  | { kind: "view"; view: string; lang: UILanguage }
+  | { kind: "gtin"; gtin: string; lang: UILanguage }
+  | null;
+
+function languageOf(pathname: string, search: string): UILanguage {
+  const segments = pathname.split("/").filter(Boolean);
+  const fromPath = segments[0] === "en" ? "en" : segments[0] === "ko" ? "ko" : null;
+  const param = new URLSearchParams(search || "").get("lang");
+  if (param === "en" || param === "ko") return param;
+  return fromPath || "ko";
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function matchRoute(pathname: string, search: string): MatchedRoute {
+  const lang = languageOf(pathname, search);
+  let segments = pathname.split("/").filter(Boolean).map(safeDecode);
+  if (segments[0] === "ko" || segments[0] === "en") segments = segments.slice(1);
+
+  if (segments.length === 0) return { kind: "view", view: "catalog", lang };
+  if (segments[0] === "p" && segments[1]) return { kind: "product", id: segments[1], lang };
+  if (segments[0] === "01" && segments[1]) return { kind: "gtin", gtin: segments[1], lang };
+  if (segments.length === 1 && VIEW_PATHS.has(segments[0])) {
+    return { kind: "view", view: segments[0], lang };
+  }
+  return null;
+}
+
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
+  const isProduction = process.env.NODE_ENV === "production";
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
@@ -179,96 +285,130 @@ async function startServer() {
     res.setHeader("X-DNS-Prefetch-Control", "off");
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     next();
   });
 
+  app.use(compression());
   app.use(express.json({ limit: "6mb" }));
 
-  // 1. Dynamic robots.txt for open search indexing
-  app.get("/robots.txt", (req, res) => {
-    const baseUrl = getTrustedBaseUrl(req);
-
-    const robots = `# 82SHOPS Open Global Product Intelligence (portal.82shops.com)
-User-agent: Googlebot
-Allow: /
-
-User-agent: Googlebot-Image
-Allow: /
-
-User-agent: Yeti
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Daumoa
-Allow: /
-
-User-agent: *
-Allow: /
-Crawl-delay: 1
-
-Sitemap: ${baseUrl}/sitemap.xml
-`;
+  // ---------------------------------------------------------------------------
+  // 1. Crawl files — dynamic, always on the canonical domain
+  // ---------------------------------------------------------------------------
+  app.get("/robots.txt", (_req, res) => {
     res.header("Content-Type", "text/plain; charset=utf-8");
-    res.send(robots);
+    res.header("Cache-Control", "public, max-age=600");
+    res.send(buildRobots(seoBaseUrl(_req)));
   });
 
-  // 2. Dynamic sitemap.xml with clean canonical product & language URLs
-  app.get("/sitemap.xml", (req, res) => {
-    const baseUrl = getTrustedBaseUrl(req);
-    const today = new Date().toISOString().split("T")[0];
-
-    const staticUrls = [
-      { loc: `${baseUrl}/`, lastmod: today, changefreq: "daily", priority: "1.0" },
-      { loc: `${baseUrl}/?view=submit`, lastmod: today, changefreq: "weekly", priority: "0.8" },
-      { loc: `${baseUrl}/?view=compare`, lastmod: today, changefreq: "weekly", priority: "0.7" },
-      { loc: `${baseUrl}/?view=methodology`, lastmod: today, changefreq: "monthly", priority: "0.7" },
-      { loc: `${baseUrl}/?view=knowledge`, lastmod: today, changefreq: "monthly", priority: "0.8" }
-    ];
-
-    const productUrls = PILOT_PRODUCT_IDS.flatMap((id) => [
-      { loc: `${baseUrl}/?product=${id}&lang=ko`, lastmod: today, changefreq: "weekly", priority: "0.9" },
-      { loc: `${baseUrl}/?product=${id}&lang=en`, lastmod: today, changefreq: "weekly", priority: "0.9" }
-    ]);
-
-    const xmlItems = [...staticUrls, ...productUrls]
-      .map(
-        (u) => `  <url>
-    <loc>${escapeXml(u.loc)}</loc>
-    <lastmod>${escapeXml(u.lastmod)}</lastmod>
-    <changefreq>${escapeXml(u.changefreq)}</changefreq>
-    <priority>${escapeXml(u.priority)}</priority>
-  </url>`
-      )
-      .join("\n");
-
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${xmlItems}
-</urlset>`;
-
+  app.get("/sitemap.xml", async (req, res) => {
+    const catalog = await resolveCatalog();
     res.header("Content-Type", "application/xml; charset=utf-8");
-    res.send(xml);
+    res.header("Cache-Control", "public, max-age=600");
+    res.send(buildSitemap(catalog, CANONICAL_ORIGIN, { baseUrl: seoBaseUrl(req) }));
   });
 
-  // 3. Health Check
+  // Internal AI Studio export documents were published by mistake; answer 410 for
+  // any stale copy still present in an older build so the file cannot be served.
+  app.get("/assets/aistudio/*", (_req, res) => {
+    res.status(410);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    res.send("Gone: this internal document is not published on this site.");
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2. Public JSON API (record-level, so the open-data promise is real)
+  // ---------------------------------------------------------------------------
   app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok", platform: "82SHOPS Open Product Intelligence" });
-  });
-
-  // 4. Open Public Knowledge API Schema Discovery
-  app.get("/api/products/schema", (_req, res) => {
     res.json({
-      schemaVersion: "2.0",
-      license: "Bibliographic links & summaries open under CC BY-SA 4.0; original manuals remain property of respective manufacturers.",
-      pilotProductCount: PILOT_PRODUCT_IDS.length,
-      productIds: PILOT_PRODUCT_IDS
+      status: "ok",
+      platform: SITE_NAME,
+      canonicalOrigin: CANONICAL_ORIGIN,
+      seedDossiers: SEED_PRODUCTS.length,
+      aiCache: cacheStats(),
     });
   });
 
-  // 5. AI Extraction Endpoint (URL Context / Datasheet Text / PDF -> Structured Draft)
-  app.post("/api/products/extract", aiRateLimiter, async (req, res) => {
+  app.get("/api/products/schema", (_req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=600");
+    res.json({
+      schemaVersion: "2.1",
+      license: `Metadata, summaries and translation drafts: CC BY-SA 4.0 (${LICENCE_URL}). Original manuals remain the property of their respective manufacturers and are linked, never copied.`,
+      licenseScopeKo: LICENCE_SCOPE_KO,
+      licenseScopeEn: LICENCE_SCOPE_EN,
+      commercialUse: "No advertising, no checkout, no paid placement; free to read without an account.",
+      pilotProductCount: SEED_PRODUCT_IDS.length,
+      productIds: SEED_PRODUCT_IDS,
+      endpoints: {
+        productList: "/api/products",
+        product: "/api/products/{id}",
+        gtin: "/api/gtin/{gtin}",
+        sitemap: "/sitemap.xml",
+      },
+      generatedAt: new Date().toISOString(),
+    });
+  });
+
+  // Public, paginated dossier list (seeds first, then community records)
+  app.get("/api/products", async (req, res) => {
+    const catalog = await resolveCatalog();
+    const limitRaw = Number(req.query.limit);
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 200;
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+    const page = catalog.slice(offset, offset + limit);
+    res.setHeader("Cache-Control", "public, max-age=120");
+    res.json({
+      schemaVersion: "2.1",
+      license: "CC BY-SA 4.0 (metadata & summaries); manuals remain with their manufacturers.",
+      total: catalog.length,
+      offset,
+      limit,
+      products: page,
+    });
+  });
+
+  // Single public dossier record
+  app.get("/api/products/:id", async (req, res) => {
+    const id = req.params.id;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+      res.status(400).json({ error: "INVALID_ID", message: "Product IDs are 1-128 characters of [A-Za-z0-9_-]." });
+      return;
+    }
+    const product = await resolveProduct(id);
+    if (!product) {
+      res.status(404).json({
+        error: "PRODUCT_NOT_FOUND",
+        message: "No dossier is published under this identifier.",
+        suggest: "/api/products",
+      });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=120");
+    res.json({
+      schemaVersion: "2.1",
+      license: "CC BY-SA 4.0 (metadata & summaries); manuals remain with their manufacturers.",
+      product,
+    });
+  });
+
+  // GTIN lookup (GS1 Digital Link data entry)
+  app.get("/api/gtin/:gtin", async (req, res) => {
+    const product = await resolveProductByGtin(req.params.gtin);
+    if (!product) {
+      res.status(404).json({ error: "GTIN_NOT_FOUND", message: "No dossier matches this GTIN." });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json({ schemaVersion: "2.1", gtin: req.params.gtin, product });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 3. AI extraction endpoint (URL context / datasheet text / PDF -> draft)
+  // ---------------------------------------------------------------------------
+  app.post("/api/products/extract", aiRateLimiter, aiDailyQuota, async (req, res) => {
+    const requestId = newRequestId();
+    res.setHeader("Cache-Control", "no-store");
     try {
       const { url, rawText, pdfBase64, pdfMimeType } = req.body ?? {};
 
@@ -295,6 +435,17 @@ ${xmlItems}
           res.status(400).json({ error: "Unsupported document MIME type." });
           return;
         }
+      }
+
+      const sourceFingerprint = cleanPdf
+        ? createHash("sha256").update(cleanPdf).digest("hex")
+        : createHash("sha256").update(`${cleanUrl}\u0000${cleanText}`).digest("hex");
+      const extractCacheKey = cacheKey(["extract", cleanUrl, sourceFingerprint]);
+      const cachedExtract = cacheGet(extractCacheKey);
+      if (cachedExtract) {
+        res.setHeader("X-AI-Cache", "hit");
+        res.type("json").send(cachedExtract);
+        return;
       }
 
       const ai = getGeminiClient();
@@ -427,22 +578,28 @@ Rules:
       });
 
       const parsed = JSON.parse((structuredResponse.text ?? "{}").trim());
-      res.json({ draft: parsed });
+      const payload = JSON.stringify({ draft: parsed, requestId });
+      cacheSet(extractCacheKey, payload, CACHE_TTL.extract);
+      res.type("json").send(payload);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg === "GEMINI_API_KEY_NOT_CONFIGURED") {
         res.status(503).json({
-          error: "Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to enable AI extraction.",
+          error: "AI_NOT_CONFIGURED",
+          message: "이 배포에서는 AI 추출이 아직 설정되지 않았습니다. 공식 URL·사양서 링크는 수동으로 등록할 수 있습니다.",
         });
         return;
       }
-      console.error("AI extract error:", error);
-      res.status(502).json({ error: `Extraction failed: ${msg}` });
+      res.status(502).json(publicAiError("extract", error, requestId));
     }
   });
 
-  // 6. Source-Grounded Product Technical Q&A Endpoint
-  app.post("/api/products/ask", aiRateLimiter, async (req, res) => {
+  // ---------------------------------------------------------------------------
+  // 4. Source-grounded product Q&A
+  // ---------------------------------------------------------------------------
+  app.post("/api/products/ask", aiRateLimiter, aiDailyQuota, async (req, res) => {
+    const requestId = newRequestId();
+    res.setHeader("Cache-Control", "no-store");
     try {
       const { product, question, lang } = req.body ?? {};
       const cleanQuestion = typeof question === "string" ? question.trim().slice(0, 800) : "";
@@ -467,6 +624,20 @@ Rules:
         infoStatus: String(product.infoStatus || "").slice(0, 40),
         licenseNote: String(product.licenseNote || "").slice(0, 300)
       };
+
+      const askCacheKey = cacheKey([
+        "ask",
+        String(product.id || ""),
+        String(product.modelNumber || ""),
+        lang === "en" ? "en" : lang === "ja" ? "ja" : lang === "vi" ? "vi" : "ko",
+        cleanQuestion.toLowerCase().replace(/\s+/g, " "),
+      ]);
+      const cachedAsk = cacheGet(askCacheKey);
+      if (cachedAsk) {
+        res.setHeader("X-AI-Cache", "hit");
+        res.type("json").send(cachedAsk);
+        return;
+      }
 
       const ai = getGeminiClient();
 
@@ -511,24 +682,30 @@ Strict OSINT Rules:
       });
 
       const parsed = JSON.parse((response.text ?? "{}").trim());
-      res.json(parsed);
+      const payload = JSON.stringify(parsed);
+      cacheSet(askCacheKey, payload, CACHE_TTL.ask);
+      res.type("json").send(payload);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg === "GEMINI_API_KEY_NOT_CONFIGURED") {
         res.status(503).json({
-          error: "Gemini API key is not configured on the server. Check Settings > Secrets.",
+          error: "AI_NOT_CONFIGURED",
+          message: "이 배포에서는 AI 질의가 아직 설정되지 않았습니다. 등록된 사양과 원문 링크는 그대로 열람할 수 있습니다.",
         });
         return;
       }
-      console.error("AI ask error:", error);
-      res.status(502).json({ error: `Q&A request failed: ${msg}` });
+      res.status(502).json(publicAiError("ask", error, requestId));
     }
   });
 
-  // 7. Transparent Multilingual Translation Draft Endpoint
-  app.post("/api/products/translate", aiRateLimiter, async (req, res) => {
+  // ---------------------------------------------------------------------------
+  // 5. Transparent multilingual translation draft
+  // ---------------------------------------------------------------------------
+  app.post("/api/products/translate", aiRateLimiter, aiDailyQuota, async (req, res) => {
+    const requestId = newRequestId();
+    res.setHeader("Cache-Control", "no-store");
     try {
-      const { name, summary, specs, targetLanguage } = req.body ?? {};
+      const { name, summary, specs, targetLanguage, productId } = req.body ?? {};
       const cleanName = typeof name === "string" ? name.trim().slice(0, 300) : "";
       const cleanSummary = typeof summary === "string" ? summary.trim().slice(0, 3000) : "";
       const cleanTarget = typeof targetLanguage === "string" ? targetLanguage.trim() : "";
@@ -541,6 +718,21 @@ Strict OSINT Rules:
       const cleanSpecs = Array.isArray(specs)
         ? specs.slice(0, 25).map((s: unknown) => String(s).slice(0, 120))
         : [];
+
+      const translateCacheKey = cacheKey([
+        "translate",
+        String(productId || ""),
+        cleanTarget,
+        cleanName,
+        cleanSummary,
+        cleanSpecs.join("|"),
+      ]);
+      const cachedTranslation = cacheGet(translateCacheKey);
+      if (cachedTranslation) {
+        res.setHeader("X-AI-Cache", "hit");
+        res.type("json").send(cachedTranslation);
+        return;
+      }
 
       const ai = getGeminiClient();
       const langNames: Record<string, string> = {
@@ -578,42 +770,152 @@ Strict OSINT Rules:
       });
 
       const parsed = JSON.parse((response.text ?? "{}").trim());
-      res.json({
+      const payload = JSON.stringify({
         ...parsed,
-        targetLanguage,
+        targetLanguage: cleanTarget,
         generatedAt: new Date().toISOString().split("T")[0],
         reviewStatus: "unreviewed_ai_draft",
       });
+      cacheSet(translateCacheKey, payload, CACHE_TTL.translate);
+      res.type("json").send(payload);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg === "GEMINI_API_KEY_NOT_CONFIGURED") {
         res.status(503).json({
-          error: "Gemini API key is not configured on the server. Check Settings > Secrets.",
+          error: "AI_NOT_CONFIGURED",
+          message: "이 배포에서는 AI 번역이 아직 설정되지 않았습니다.",
         });
         return;
       }
-      console.error("AI translate error:", error);
-      res.status(502).json({ error: `Translation failed: ${msg}` });
+      res.status(502).json(publicAiError("translate", error, requestId));
     }
   });
 
-  // Vite middleware for development vs static dist for production
-  if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
+  // Unknown API routes must be JSON 404s, never the HTML shell
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "API_NOT_FOUND", message: "Unknown API endpoint.", docs: "/api/products/schema" });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 6. HTML rendering — one shell, per-route metadata injected server-side
+  // ---------------------------------------------------------------------------
+  let vite: ViteDevServer | null = null;
+  let shellCache: string | null = null;
+  const distPath = path.join(process.cwd(), "dist");
+
+  async function loadShell(req: express.Request): Promise<string> {
+    if (!isProduction) {
+      const raw = fs.readFileSync(path.join(process.cwd(), "index.html"), "utf8");
+      if (!vite) return raw;
+      try {
+        return await vite.transformIndexHtml(req.originalUrl, raw);
+      } catch (error) {
+        console.warn("[dev] transformIndexHtml failed, serving raw shell:", (error as Error).message);
+        return raw;
+      }
+    }
+    if (!shellCache) {
+      shellCache = fs.readFileSync(path.join(distPath, "index.html"), "utf8");
+    }
+    return shellCache;
+  }
+
+  async function sendHtml(req: express.Request, res: express.Response, meta: PageMeta, status = 200) {
+    try {
+      const shell = await loadShell(req);
+      const html = injectIntoTemplate(shell, meta, CANONICAL_ORIGIN);
+      res.status(status);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+      res.send(html);
+    } catch (error) {
+      console.error("[html] render failed:", (error as Error).message);
+      res.status(500).type("text").send("Render error");
+    }
+  }
+
+  // Vite middleware for development vs static dist for production.
+  // These are registered before the HTML router so real asset requests
+  // (/assets/*.js, /media/*.jpg, /src/*) are never mistaken for app routes.
+  if (!isProduction) {
+    vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: "spa",
+      appType: "custom",
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    app.get("*", (_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
-    });
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(".html")) {
+            res.setHeader("Cache-Control", "no-cache");
+          } else if (/[/\\]assets[/\\]/.test(filePath)) {
+            // Vite emits content-hashed file names: safe to cache immutably
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          } else {
+            res.setHeader("Cache-Control", "public, max-age=604800");
+          }
+        },
+      })
+    );
   }
 
+  app.use(async (req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    if (req.path.startsWith("/api/")) return next();
+
+    const queryIndex = req.url.indexOf("?");
+    const search = queryIndex >= 0 ? req.url.slice(queryIndex) : "";
+    const route = matchRoute(req.path, search);
+
+    if (!route) {
+      res.status(404);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      res.send(renderNotFoundPage(languageOf(req.path, search), CANONICAL_ORIGIN));
+      return;
+    }
+
+    if (route.kind === "gtin") {
+      const product = await resolveProductByGtin(route.gtin);
+      if (!product) {
+        res.status(404);
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.send(renderNotFoundPage(route.lang, CANONICAL_ORIGIN));
+        return;
+      }
+      const langPrefix = route.lang === "en" ? "/en" : "";
+      res.redirect(301, `${CANONICAL_ORIGIN}${langPrefix}/p/${encodeURIComponent(product.id)}`);
+      return;
+    }
+
+    if (route.kind === "product") {
+      const product: ProductDossier | null = await resolveProduct(route.id);
+      if (!product) {
+        res.status(404);
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.send(renderNotFoundPage(route.lang, CANONICAL_ORIGIN));
+        return;
+      }
+      await sendHtml(req, res, productPageMeta(product, route.lang, CANONICAL_ORIGIN));
+      return;
+    }
+
+    // Static views
+    const productCount = route.view === "catalog" ? (await resolveCatalog()).length : undefined;
+    await sendHtml(req, res, viewPageMeta(route.view, route.lang, CANONICAL_ORIGIN, { productCount }));
+  });
+
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`82SHOPS Open Product Intelligence server running on port ${PORT}`);
+    console.log(`82SHOPS Open Product Intelligence server running on port ${PORT} (canonical: ${CANONICAL_ORIGIN})`);
+    if (isProduction) {
+      void ensureSeedProducts().catch((error) => {
+        console.warn("[seed] bootstrap skipped:", (error as Error).message);
+      });
+      void fetchPublicProducts(true).catch(() => undefined);
+    }
   });
 }
 

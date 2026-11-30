@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   FileUp,
   Globe,
   Link2,
@@ -17,12 +20,14 @@ import {
   UILanguage,
 } from '../types';
 import { CATEGORY_LABELS } from '../i18n/translations';
+import { productShareUrl } from '../router';
 
 interface SourceImportViewProps {
   lang: UILanguage;
   isSignedIn: boolean;
   onSignIn: () => Promise<void>;
   onPublishProduct: (dossier: Omit<ProductDossier, 'contributorId' | 'contributorName'>) => Promise<void>;
+  onOpenProduct: (id: string) => void;
   onCancel: () => void;
 }
 
@@ -31,6 +36,7 @@ export default function SourceImportView({
   isSignedIn,
   onSignIn,
   onPublishProduct,
+  onOpenProduct,
   onCancel,
 }: SourceImportViewProps) {
   // Step 1: Source Input
@@ -65,6 +71,38 @@ export default function SourceImportView({
 
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishedId, setPublishedId] = useState<string | null>(null);
+  const [publishedQr, setPublishedQr] = useState<string>('');
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  const publishedUrl = publishedId ? productShareUrl(publishedId, lang) : '';
+
+  useEffect(() => {
+    if (!publishedUrl) return;
+    let active = true;
+    QRCode.toDataURL(publishedUrl, {
+      width: 260,
+      margin: 2,
+      color: { dark: '#0F172A', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (active) setPublishedQr(url);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [publishedUrl]);
+
+  const copyPublishedLink = async () => {
+    try {
+      await navigator.clipboard.writeText(publishedUrl);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      // clipboard may be blocked; the field is still selectable
+    }
+  };
 
   const handlePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -251,6 +289,8 @@ Battery: 9V Alkaline, approx. 400 hours`
         relatedModels: [],
       });
 
+      setPublishedId(safeId);
+
       document.dispatchEvent(
         new CustomEvent('osint-event', {
           detail: {
@@ -265,6 +305,93 @@ Battery: 9V Alkaline, approx. 400 hours`
       setPublishing(false);
     }
   };
+
+
+  if (publishedId) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-6">
+        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 text-emerald-700 text-xs font-semibold">
+              <CheckCircle2 size={15} />
+              {lang === 'ko' ? '도감이 등록되었습니다' : 'Dossier published'}
+            </div>
+            <h1 className="text-xl font-bold text-slate-900">
+              {lang === 'ko' ? '이제 고유 실경로와 QR로 공유할 수 있습니다' : 'It now has its own path and QR code'}
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {lang === 'ko'
+                ? '검색엔진에는 이 실경로가 색인되고, 인쇄물·포장·현장 장비 라벨에 QR을 붙이면 바로 이 도감으로 연결됩니다. 로그인 없이 누구나 무료로 열람합니다.'
+                : 'Search engines index this path, and the QR can be printed on packaging, manuals or equipment labels to open this dossier. Free to read without an account.'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              value={publishedUrl}
+              className="flex-1 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-700 outline-none"
+            />
+            <button
+              type="button"
+              onClick={copyPublishedLink}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {linkCopied ? <CheckCircle2 size={14} /> : <Copy size={14} />}
+              <span>{linkCopied ? (lang === 'ko' ? '복사됨' : 'Copied') : lang === 'ko' ? '복사' : 'Copy'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center gap-5 bg-slate-50 border border-slate-200 rounded-xl p-5">
+            {publishedQr ? (
+              <img
+                src={publishedQr}
+                alt={`QR code for ${publishedId}`}
+                className="w-40 h-40 rounded-lg bg-white p-2 border border-slate-200"
+              />
+            ) : (
+              <div className="w-40 h-40 rounded-lg bg-white border border-slate-200 animate-pulse" />
+            )}
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {lang === 'ko'
+                ? 'QR에는 이 도감의 실경로만 담깁니다. 도감 페이지에서 PNG·SVG로 다시 내려받아 인쇄용으로 사용할 수 있습니다.'
+                : 'The QR contains only this dossier path. You can download PNG/SVG again from the dossier page for print.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => onOpenProduct(publishedId)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
+            >
+              <ExternalLink size={14} />
+              {lang === 'ko' ? '도감 열기' : 'Open dossier'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPublishedId(null);
+                setPublishedQr('');
+                setHasDraft(false);
+              }}
+              className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer"
+            >
+              {lang === 'ko' ? '다른 자료 제출' : 'Submit another source'}
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-3 py-2 text-slate-600 hover:text-slate-900 text-xs font-medium cursor-pointer"
+            >
+              {lang === 'ko' ? '제품 도감으로' : 'Back to catalog'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">

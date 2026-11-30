@@ -4,17 +4,39 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <!-- Primary SEO Meta Tags -->
-    <title>82SHOPS — Open Global Product Intelligence | 세계의 제품 지식을, 누구나 자기 언어로</title>
-    <meta name="title" content="82SHOPS — Open Global Product Intelligence | 세계의 제품 지식을, 누구나 자기 언어로" />
-    <meta name="description" content="제조사에 종속되지 않은 공익형 글로벌 제품 OSINT 플랫폼. 공식 매뉴얼, 모델 번호·부품 호환 관계, 출처 투명성, 다국어 AI 기술 번역을 무료로 검색하고 확인하세요." />
+    <!--SEO:START-->
+    <!--
+      The Express server replaces this block on every route with the page's own
+      title, description, canonical, hreflang, Open Graph and schema.org JSON-LD.
+      The tags below are the static fallback for the catalog home.
+    -->
+    <title>82SHOPS — 세계의 제품 지식, 누구나 자기 언어로 | Open Global Product Intelligence</title>
+    <meta name="title" content="82SHOPS — 세계의 제품 지식, 누구나 자기 언어로" />
+    <meta name="description" content="제조사에 종속되지 않은 공익형 제품 지식망. 모델번호·GTIN으로 공식 사양, 원문 매뉴얼 링크, 호환 모델, 다국어 요약을 회원가입·광고 없이 무료로 확인하세요. 메타데이터는 CC BY-SA 4.0으로 공개됩니다." />
     <meta name="keywords" content="82SHOPS, Open Product Intelligence, 제품 매뉴얼, 기술 사양서, 모델번호 검색, 부품 호환성, 다국어 매뉴얼, 제품 OSINT, industrial datasheet, product manual" />
-    <meta name="author" content="82SHOPS Open Product Intelligence" />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="rights" content="Metadata &amp; summaries CC BY-SA 4.0; original manuals remain with their manufacturers." />
     <link rel="canonical" href="https://portal.82shops.com/" />
-    <link rel="alternate" hreflang="ko" href="https://portal.82shops.com/?lang=ko" />
-    <link rel="alternate" hreflang="en" href="https://portal.82shops.com/?lang=en" />
+    <link rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/" />
+    <link rel="alternate" hreflang="ko" href="https://portal.82shops.com/" />
+    <link rel="alternate" hreflang="en" href="https://portal.82shops.com/en" />
     <link rel="alternate" hreflang="x-default" href="https://portal.82shops.com/" />
+
+    <!-- Open Graph / Social -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="82SHOPS Open Global Product Intelligence" />
+    <meta property="og:url" content="https://portal.82shops.com/" />
+    <meta property="og:title" content="82SHOPS — 세계의 제품 지식, 누구나 자기 언어로" />
+    <meta property="og:description" content="공익형 글로벌 제품 지식망. 공식 사양·원문 매뉴얼 링크·호환 모델을 회원가입 없이 무료로." />
+    <meta property="og:locale" content="ko_KR" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="82SHOPS — Open Global Product Intelligence" />
+    <meta name="twitter:description" content="세계의 제품 지식을, 누구나 자기 언어로. 광고 없는 공익형 제품 지식망." />
+    <!--SEO:END-->
+
+    <meta name="theme-color" content="#0F172A" />
     <link rel="icon" type="image/png" href="/favicon.png" />
 
     <!-- Fonts: Plus Jakarta Sans (Display) + DM Sans (Body) + IBM Plex Mono (Tabular Technical Data) + Noto Sans KR -->
@@ -22,54 +44,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
 
-    <!-- Open Graph / Social -->
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://portal.82shops.com/" />
-    <meta property="og:title" content="82SHOPS — Open Global Product Intelligence" />
-    <meta property="og:description" content="세계의 제품 지식을, 누구나 자기 언어로. 모델별 공식 사양서, 매뉴얼 원문 출처, 다국어 기술 안내." />
-
-    <!-- Twitter -->
-    <meta property="twitter:card" content="summary" />
-    <meta property="twitter:url" content="https://portal.82shops.com/" />
-    <meta property="twitter:title" content="82SHOPS — Open Global Product Intelligence" />
-    <meta property="twitter:description" content="세계의 제품 지식을, 누구나 자기 언어로. 공익형 글로벌 제품 지식망." />
-
-    <!-- Schema.org JSON-LD -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@graph": [
-        {
-          "@type": "WebSite",
-          "@id": "https://portal.82shops.com/#website",
-          "url": "https://portal.82shops.com/",
-          "name": "82SHOPS Open Global Product Intelligence",
-          "description": "Public-interest open product knowledge network linking model identifiers, official technical manuals, provenance, and multilingual explanations.",
-          "inLanguage": ["ko-KR", "en-US"],
-          "potentialAction": {
-            "@type": "SearchAction",
-            "target": "https://portal.82shops.com/?q={search_term_string}",
-            "query-input": "required name=search_term_string"
-          }
-        },
-        {
-          "@type": "Organization",
-          "@id": "https://portal.82shops.com/#organization",
-          "name": "82SHOPS",
-          "url": "https://portal.82shops.com/",
-          "logo": "https://portal.82shops.com/favicon.png",
-          "email": "sockopower@gmail.com",
-          "contactPoint": {
-            "@type": "ContactPoint",
-            "email": "sockopower@gmail.com",
-            "contactType": "public-interest product data & copyright inquiries"
-          }
-        }
-      ]
-    }
-    </script>
-
-    <!-- Google Analytics 4 -->
+    <!-- Google Analytics 4 (disclosed in /privacy; no advertising or remarketing tags) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-JSVR1YK1JC"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -85,6 +60,14 @@
   </head>
   <body class="bg-[#F8FAFC] text-[#0F172A] antialiased">
     <div id="root"></div>
+    <!--APPFALLBACK-->
+    <noscript>
+      <div style="max-width:760px;margin:0 auto;padding:32px 20px;font-family:system-ui,sans-serif;line-height:1.7">
+        <h1 style="font-size:22px">82SHOPS Open Global Product Intelligence</h1>
+        <p>제품 도감·사양·원문 매뉴얼 링크를 회원가입 없이 무료로 열람하는 공익 플랫폼입니다. JavaScript를 켜면 검색과 AI 초안 기능을 사용할 수 있습니다.</p>
+        <p style="font-size:12px;color:#475569">서지 메타데이터·요약은 CC BY-SA 4.0, 공식 매뉴얼 원문의 권리는 각 제조사에 있습니다. 문의: <a href="mailto:sockopower@gmail.com">sockopower@gmail.com</a></p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

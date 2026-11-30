@@ -2,6 +2,7 @@ import { ArrowUpRight, Bookmark, Check, Scale } from 'lucide-react';
 import { ProductDossier, UILanguage } from '../types';
 import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY } from '../i18n/translations';
 import ProductSchematicVisual from './ProductSchematicVisual';
+import { productPath } from '../router';
 
 interface ProductCardProps {
   product: ProductDossier;
@@ -27,6 +28,11 @@ export default function ProductCard({
   const statusInfo = STATUS_LABELS[product.infoStatus];
   const displayName = lang === 'ko' ? product.nameKo : product.name;
   const displaySummary = lang === 'ko' ? product.summaryKo : product.summaryEn;
+  const href = productPath(product.id, lang);
+  const open = (event: React.MouseEvent) => {
+    event.preventDefault();
+    onOpen(product.id);
+  };
 
   const statusTextColor =
     statusInfo.tone === 'emerald'
@@ -41,9 +47,9 @@ export default function ProductCard({
 
   return (
     <article className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col transition-colors hover:border-slate-300">
-      <button
-        type="button"
-        onClick={() => onOpen(product.id)}
+      <a
+        href={href}
+        onClick={open}
         className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 cursor-pointer block w-full"
       >
         <ProductSchematicVisual
@@ -54,7 +60,7 @@ export default function ProductCard({
           alt={displayName}
           className="w-full h-44"
         />
-      </button>
+      </a>
 
       <div className="p-5 flex-1 flex flex-col gap-3">
         {/* Quiet unboxed kicker metadata (zero-pill discipline) */}
@@ -66,16 +72,12 @@ export default function ProductCard({
           <span className={`font-medium ${statusTextColor}`}>{statusInfo[lang]}</span>
         </div>
 
-        {/* Title */}
-        <button
-          type="button"
-          onClick={() => onOpen(product.id)}
-          className="text-left cursor-pointer group"
-        >
+        {/* Title: a real link so crawlers and middle-click both work */}
+        <a href={href} onClick={open} className="text-left cursor-pointer group">
           <h3 className="text-base font-semibold text-slate-900 leading-snug group-hover:text-blue-700 transition-colors line-clamp-2">
             {displayName}
           </h3>
-        </button>
+        </a>
 
         {/* Concise summary */}
         <p className="text-sm text-slate-600 leading-relaxed line-clamp-2 flex-1">
@@ -94,14 +96,14 @@ export default function ProductCard({
 
         {/* Clean single-line action bar */}
         <div className="pt-2 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => onOpen(product.id)}
+          <a
+            href={href}
+            onClick={open}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 whitespace-nowrap shrink-0 cursor-pointer py-1.5"
           >
             <span>{t.viewDossier}</span>
             <ArrowUpRight size={14} />
-          </button>
+          </a>
 
           <div className="flex items-center gap-1.5">
             <button
