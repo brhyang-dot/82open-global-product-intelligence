@@ -14,7 +14,7 @@ without an account.
 
 | Area | Behaviour |
 |---|---|
-| Catalogue | 17 curated seed dossiers (`src/data/seedProducts.ts`) merged with community records from Firestore, seeded IDs protected from takeover |
+| Catalogue | 23 curated seed dossiers (17 technical + 6 IT/home-appliance) (`src/data/seedProducts.ts`) merged with community records from Firestore, seeded IDs protected from takeover |
 | Real paths | `/p/:id`, `/en/p/:id`, `/submit`, `/compare`, `/methodology`, `/knowledge`, `/privacy`, `/terms`, `/rights`, `/01/:gtin` (GS1 → 301 to the dossier) |
 | Server-rendered metadata | Every path answers with its own `<title>`, description, canonical, `hreflang`, Open Graph and `schema.org/Product` JSON-LD (`server/seo.ts`) |
 | Crawl files | `/sitemap.xml` and `/robots.txt` generated dynamically on the canonical domain; unknown paths return real HTTP 404 |

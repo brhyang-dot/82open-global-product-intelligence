@@ -47,6 +47,8 @@ const CATEGORIES: ProductCategory[] = [
   'electronics_instruments',
   'tools_maintenance',
   'repair_parts',
+  'it_digital',
+  'home_appliance',
 ];
 
 const STATUSES: InformationStatus[] = [

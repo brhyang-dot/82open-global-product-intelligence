@@ -17,7 +17,9 @@ export type ProductCategory =
   | 'industrial_components'
   | 'electronics_instruments'
   | 'tools_maintenance'
-  | 'repair_parts';
+  | 'repair_parts'
+  | 'it_digital'
+  | 'home_appliance';
 
 export type InformationStatus =
   | 'manufacturer_provided'

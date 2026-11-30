@@ -1,4 +1,4 @@
-import { Cpu, Activity, Wrench, Cog } from 'lucide-react';
+import { Cpu, Activity, Wrench, Cog, Headphones, Home } from 'lucide-react';
 import { ProductCategory } from '../types';
 
 interface ProductSchematicVisualProps {
@@ -46,6 +46,10 @@ export default function ProductSchematicVisual({
       ? Activity
       : category === 'tools_maintenance'
       ? Wrench
+      : category === 'it_digital'
+      ? Headphones
+      : category === 'home_appliance'
+      ? Home
       : Cog;
 
   return (

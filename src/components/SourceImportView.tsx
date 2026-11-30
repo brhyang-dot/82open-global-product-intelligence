@@ -162,13 +162,8 @@ export default function SourceImportView({
       setBrand(d.brand || d.manufacturer || '');
       setModelNumber(d.modelNumber || '');
       setGtin(d.gtin || '');
-      if (
-        d.category === 'industrial_components' ||
-        d.category === 'electronics_instruments' ||
-        d.category === 'tools_maintenance' ||
-        d.category === 'repair_parts'
-      ) {
-        setCategory(d.category);
+      if (Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, d.category)) {
+        setCategory(d.category as ProductCategory);
       }
       if (['en', 'ko', 'ja', 'de', 'zh'].includes(d.sourceLanguage)) {
         setSourceLanguage(d.sourceLanguage);

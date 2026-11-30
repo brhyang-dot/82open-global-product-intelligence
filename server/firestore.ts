@@ -11,7 +11,7 @@
  *    seed documents that no browser client is allowed to create.
  *
  * Every network call fails soft: if Firestore is unreachable the site still
- * serves the 17 curated seed dossiers.
+ * serves the 23 curated seed dossiers.
  */
 import firebaseConfig from '../firebase-applet-config.json';
 import { SEED_PRODUCTS } from '../src/data/seedProducts';
@@ -270,6 +270,63 @@ function seedToDocument(seed: ProductDossier): Record<string, unknown> {
   if (seed.imageUrl) doc.imageUrl = seed.imageUrl;
   if (seed.imageAttribution) doc.imageAttribution = seed.imageAttribution;
   return doc;
+}
+
+/**
+ * Keep the seeded Firestore copies' imagery in step with the curated code.
+ *
+ * Stage-1 expansion gave every dossier a local card image. Existing seed
+ * documents were created before that, so on boot we patch ONLY the two image
+ * fields of documents that (a) carry the reserved `seed-curator` owner and
+ * (b) still point at a different image. Specs, provenance, dates and any human
+ * edit in the Firebase console are left untouched, and community records are
+ * never modified.
+ */
+export async function syncSeedImages(): Promise<void> {
+  if (process.env.DISABLE_SEED_BOOTSTRAP === 'true') return;
+  const token = await getMetadataToken();
+  if (!token) return;
+  const auth = { Authorization: `Bearer ${token}` };
+  let patched = 0;
+
+  for (const seed of SEED_PRODUCTS) {
+    if (!seed.imageUrl) continue;
+    try {
+      const existing = await fetchJson(`${REST_ROOT}/products/${encodeURIComponent(seed.id)}`, { headers: auth });
+      if (existing.status !== 200 || !existing.body || typeof existing.body !== 'object') continue;
+      const fields = ((existing.body as { fields?: Record<string, RestValue> }).fields || {}) as Record<string, RestValue>;
+      const owner = decodeValue(fields.contributorId);
+      const currentImage = decodeValue(fields.imageUrl);
+      if (owner !== 'seed-curator' || currentImage === seed.imageUrl) continue;
+
+      const params = new URLSearchParams();
+      params.append('updateMask.fieldPaths', 'imageUrl');
+      params.append('updateMask.fieldPaths', 'imageAttribution');
+      const patch = await fetchJson(
+        `${REST_ROOT}/products/${encodeURIComponent(seed.id)}?${params.toString()}`,
+        {
+          method: 'PATCH',
+          headers: { ...auth, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fields: {
+              imageUrl: { stringValue: seed.imageUrl },
+              imageAttribution: { stringValue: seed.imageAttribution || '' },
+            },
+          }),
+        }
+      );
+      if (patch.status === 200) patched += 1;
+      else console.warn(`[seed-image] ${seed.id}: HTTP ${patch.status}`);
+    } catch (error) {
+      console.warn(`[seed-image] ${seed.id}: ${(error as Error).message}`);
+      return;
+    }
+  }
+
+  if (patched > 0) {
+    console.log(`[seed-image] image fields refreshed on ${patched} seed document(s)`);
+    listCache = null;
+  }
 }
 
 /**

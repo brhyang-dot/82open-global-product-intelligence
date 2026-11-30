@@ -13,6 +13,7 @@ import {
   resolveCatalog,
   resolveProduct,
   resolveProductByGtin,
+  syncSeedImages,
 } from "./server/firestore";
 import {
   buildRobots,
@@ -494,7 +495,7 @@ Do NOT invent or extrapolate unstated values.`;
           },
           category: {
             type: Type.STRING,
-            description: "Exactly one of: industrial_components, electronics_instruments, tools_maintenance, repair_parts"
+            description: "Exactly one of: industrial_components, electronics_instruments, tools_maintenance, repair_parts, it_digital, home_appliance"
           },
           summaryEn: { type: Type.STRING, description: "Concise neutral technical summary in English (max 400 chars)" },
           summaryKo: { type: Type.STRING, description: "Concise neutral technical summary in Korean (max 400 chars)" },
@@ -550,7 +551,7 @@ Do NOT invent or extrapolate unstated values.`;
 Rules:
 1. Extract ONLY verifiable facts from the supplied material. Never fabricate model numbers, certifications, or specs.
 2. Preserve exact model identifiers, units (mm, VDC, A, Nm, Hz, °C, IP67), and standard symbols.
-3. Classify category strictly as one of: industrial_components, electronics_instruments, tools_maintenance, repair_parts.
+3. Classify category strictly as one of: industrial_components, electronics_instruments, tools_maintenance, repair_parts, it_digital, home_appliance.
 4. Do not reproduce full copyrighted manuals; extract bibliographic metadata, concise summary, and specification table only.`;
 
       const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
@@ -911,9 +912,11 @@ Strict OSINT Rules:
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`82SHOPS Open Product Intelligence server running on port ${PORT} (canonical: ${CANONICAL_ORIGIN})`);
     if (isProduction) {
-      void ensureSeedProducts().catch((error) => {
-        console.warn("[seed] bootstrap skipped:", (error as Error).message);
-      });
+      void ensureSeedProducts()
+        .then(() => syncSeedImages())
+        .catch((error) => {
+          console.warn("[seed] bootstrap skipped:", (error as Error).message);
+        });
       void fetchPublicProducts(true).catch(() => undefined);
     }
   });

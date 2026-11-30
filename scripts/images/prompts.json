@@ -1,0 +1,81 @@
+{
+  "_style": "professional studio product photograph, plain light neutral gray seamless background, soft diffused studio lighting, gentle contact shadow, three-quarter view, sharp focus, high detail, centered, no text, no logos, no watermark, no hands",
+  "items": [
+    {
+      "id": "smc-sy5120-5lzd-01",
+      "prompt": "a single compact 5-port pneumatic solenoid valve with one black rectangular coil, an L-shaped plug connector with coiled cable, dark gray engineering plastic body and small silver metal ports with threaded Rc 1/8 fittings"
+    },
+    {
+      "id": "siemens-logo8-24rce",
+      "prompt": "a compact DIN-rail industrial logic controller module, dark gray plastic housing with a small orange backlit LCD display and a row of rubber membrane buttons, screw terminal strips on top and bottom"
+    },
+    {
+      "id": "mitsubishi-fr-e800",
+      "prompt": "a compact industrial variable frequency inverter drive, blue-gray metal and plastic enclosure with a small control panel showing a digital display and buttons, ventilation slots and terminal block cover"
+    },
+    {
+      "id": "keyence-iv3-g500ca",
+      "prompt": "a small square machine vision sensor head, matte gray metal housing with a round glass lens on the front, thin black cable connector at the back"
+    },
+    {
+      "id": "keysight-dsox1204g",
+      "prompt": "a bench digital oscilloscope, light gray instrument body with a black flat screen showing waveform traces, a row of rotary knobs and buttons below, four BNC input connectors on the front"
+    },
+    {
+      "id": "rigol-ds1054z",
+      "prompt": "a compact bench digital storage oscilloscope, white and dark gray instrument body with a color LCD showing waveform traces, rotary control knobs and four BNC connectors on the front panel"
+    },
+    {
+      "id": "meanwell-lrs-350-24",
+      "prompt": "an enclosed industrial switching power supply unit, silver perforated metal mesh cover over a 1U low-profile chassis, green screw terminal blocks on one side, small ventilation fan grille"
+    },
+    {
+      "id": "bosch-gll-3-80-cg",
+      "prompt": "a professional line laser level, blue and black rugged plastic housing with a rotating mount bracket and green laser line beams projecting across a wall, small control buttons on top"
+    },
+    {
+      "id": "milwaukee-m18-fmtiw2f12",
+      "prompt": "a complete cordless impact wrench laid diagonally across the frame, whole tool visible from the square anvil drive to the battery pack, red and black rubber overmolded power tool body"
+    },
+    {
+      "id": "hilti-te-6-a22",
+      "prompt": "a cordless SDS-plus rotary hammer drill, red and dark gray power tool body with a chuck and side handle, a lithium-ion battery pack attached at the base"
+    },
+    {
+      "id": "noctua-nf-a12x25-pwm",
+      "prompt": "a 120 mm square computer cooling fan, beige-brown frame and blades with anti-vibration pads and a four-pin black fan cable"
+    },
+    {
+      "id": "skf-6205-2z",
+      "prompt": "a single deep groove ball bearing with shiny metal shields on both sides, 25 mm bore, metallic steel finish, laying flat on the surface"
+    },
+    {
+      "id": "omron-e2e-x3d1-n",
+      "prompt": "a cylindrical unshielded M12 inductive proximity sensor, brass-colored threaded metal barrel with a black plastic sensing face and a black cable with a connector at the end"
+    },
+    {
+      "id": "sony-wh-1000xm5",
+      "prompt": "premium wireless over-ear noise cancelling headphones in matte black, smooth minimal design with soft ear cushions, thin headband, folded slightly to the side"
+    },
+    {
+      "id": "logitech-mx-master-3s",
+      "prompt": "an ergonomic wireless productivity mouse in dark graphite gray, sculpted right-handed shape with a knurled thumb wheel, a main scroll wheel and a small USB-C port on the front"
+    },
+    {
+      "id": "samsung-t7-ssd-1tb",
+      "prompt": "a small credit-card sized portable solid state drive in matte titanium gray metal, rounded corners, with a short USB-C cable coiled beside it"
+    },
+    {
+      "id": "anker-735-charger-65w",
+      "prompt": "a compact white wall charger power adapter with folding prongs, two USB-C ports and one USB-A port on the front face, small size like a matchbox"
+    },
+    {
+      "id": "dyson-v15-detect",
+      "prompt": "a complete cordless stick vacuum cleaner laid diagonally across the frame, whole machine visible from the floor cleaning head to the handle, yellow and iron gray body with a clear dust bin and a long wand tube"
+    },
+    {
+      "id": "roborock-s8-pro-ultra",
+      "prompt": "a white robot vacuum cleaner docked in a large white self-emptying and mop-washing dock station with a clear water tank, the robot disc body visible inside the dock"
+    }
+  ]
+}

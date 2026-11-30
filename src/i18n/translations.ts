@@ -24,6 +24,18 @@ export const CATEGORY_LABELS: Record<ProductCategory, { ko: string; en: string; 
     en: 'Repair & Replacement Parts',
     descKo: '베어링, 스위칭 파워, 냉각팬 등 규격 부품의 치수, 하중, 핀배열 대조 정보',
     descEn: 'Metric dimensions, load ratings, and pinouts for bearings, PSUs, and replacement fans.'
+  },
+  it_digital: {
+    ko: 'IT·디지털',
+    en: 'IT & Digital',
+    descKo: '헤드폰, 마우스, SSD, 충전기 등 일상 IT 기기의 공식 모델번호·사양·매뉴얼',
+    descEn: 'Official model numbers, specs and manuals for everyday IT gear such as headphones, mice, SSDs and chargers.'
+  },
+  home_appliance: {
+    ko: '생활·가전',
+    en: 'Home & Appliances',
+    descKo: '청소기, 로봇청소기 등 생활가전의 흡입력·사용시간·소모품 규격과 오류 코드',
+    descEn: 'Suction, run time, consumable specs and error codes for vacuum cleaners and home appliances.'
   }
 };
 

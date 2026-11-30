@@ -72,6 +72,8 @@ const CATEGORY_LABEL: Record<ProductDossier['category'], { ko: string; en: strin
   electronics_instruments: { ko: '전자·계측 장비', en: 'Electronics & instruments' },
   tools_maintenance: { ko: '공구·설치·유지관리', en: 'Tools & maintenance' },
   repair_parts: { ko: '수리·교체 부품', en: 'Repair & replacement parts' },
+  it_digital: { ko: 'IT·디지털', en: 'IT & digital' },
+  home_appliance: { ko: '생활·가전', en: 'Home & appliances' },
 };
 
 function absolute(origin: string, pathOrUrl: string | undefined): string | undefined {

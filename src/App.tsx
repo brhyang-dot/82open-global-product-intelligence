@@ -836,8 +836,8 @@ export default function App() {
                     <div className="pt-2 flex items-center justify-between text-[11px] text-slate-400">
                       <span>
                         {lang === 'ko'
-                          ? '4개 파일럿 검증 분야 · 출처 및 저작권 범위 투명 표기'
-                          : '4 Pilot Verification Domains · Source & License Provenance'}
+                          ? '6개 검증 분야 · 출처 및 저작권 범위 투명 표기'
+                          : '6 Verification Domains · Source & License Provenance'}
                       </span>
                       <span className="font-mono tabular-nums">{allProducts.length} dossiers</span>
                     </div>
@@ -849,7 +849,7 @@ export default function App() {
             {/* Workspace Toolbar: Domain Filter, Provenance Tier, Language & Optional Sign-In */}
             <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4 space-y-4">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 pb-4">
-                {/* 4 Pilot Domain Filter Tabs */}
+                {/* Domain Filter Tabs (6 verification domains) */}
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
                   <button
                     type="button"
