@@ -35,7 +35,21 @@ import {
   publicAiError,
   takeAiQuota,
 } from "./server/aiGuard";
-import type { ProductDossier, UILanguage } from "./src/types";
+import type { AiTranslationLanguage, ProductDossier, UILanguage } from "./src/types";
+import {
+  AI_TRANSLATION_LANGUAGES,
+  LANGUAGE_META,
+  UI_LANGUAGES,
+  isAiTranslationLanguage,
+  isUILanguage,
+} from "./src/i18n/languages";
+import {
+  getStoredTranslation,
+  saveTranslation,
+  translationCacheStats,
+  translationPrompt,
+  translationSourceHash,
+} from "./server/translations";
 
 /**
  * Canonical origin for every self-referential URL (sitemap, canonical tags,
@@ -243,10 +257,17 @@ type MatchedRoute =
 
 function languageOf(pathname: string, search: string): UILanguage {
   const segments = pathname.split("/").filter(Boolean);
-  const fromPath = segments[0] === "en" ? "en" : segments[0] === "ko" ? "ko" : null;
-  const param = new URLSearchParams(search || "").get("lang");
-  if (param === "en" || param === "ko") return param;
+  const first = segments[0]?.toLowerCase();
+  const fromPath = first && isUILanguage(first) ? (first as UILanguage) : null;
+  const param = new URLSearchParams(search || "").get("lang")?.toLowerCase().split("-")[0];
+  if (isUILanguage(param)) return param;
   return fromPath || "ko";
+}
+
+/** Language prefixes that are stripped from the path: ko, en, ja, zh, es, de. */
+function stripLanguage(segments: string[]): string[] {
+  const first = segments[0]?.toLowerCase();
+  return first && isUILanguage(first) ? segments.slice(1) : segments;
 }
 
 function safeDecode(value: string): string {
@@ -259,8 +280,7 @@ function safeDecode(value: string): string {
 
 function matchRoute(pathname: string, search: string): MatchedRoute {
   const lang = languageOf(pathname, search);
-  let segments = pathname.split("/").filter(Boolean).map(safeDecode);
-  if (segments[0] === "ko" || segments[0] === "en") segments = segments.slice(1);
+  const segments = stripLanguage(pathname.split("/").filter(Boolean).map(safeDecode));
 
   if (segments.length === 0) return { kind: "view", view: "catalog", lang };
   if (segments[0] === "p" && segments[1]) return { kind: "product", id: segments[1], lang };
@@ -327,7 +347,10 @@ async function startServer() {
       platform: SITE_NAME,
       canonicalOrigin: CANONICAL_ORIGIN,
       seedDossiers: SEED_PRODUCTS.length,
+      languages: UI_LANGUAGES,
+      aiLanguages: AI_TRANSLATION_LANGUAGES,
       aiCache: cacheStats(),
+      translationCache: translationCacheStats(),
     });
   });
 
@@ -341,9 +364,12 @@ async function startServer() {
       commercialUse: "No advertising, no checkout, no paid placement; free to read without an account.",
       pilotProductCount: SEED_PRODUCT_IDS.length,
       productIds: SEED_PRODUCT_IDS,
+      languages: UI_LANGUAGES,
+      aiTranslationLanguages: AI_TRANSLATION_LANGUAGES,
       endpoints: {
         productList: "/api/products",
         product: "/api/products/{id}",
+        translate: "/api/products/translate",
         gtin: "/api/gtin/{gtin}",
         sitemap: "/sitemap.xml",
       },
@@ -626,11 +652,12 @@ Rules:
         licenseNote: String(product.licenseNote || "").slice(0, 300)
       };
 
+      const askLang: UILanguage = isUILanguage(lang) ? lang : "ko";
       const askCacheKey = cacheKey([
         "ask",
         String(product.id || ""),
         String(product.modelNumber || ""),
-        lang === "en" ? "en" : lang === "ja" ? "ja" : lang === "vi" ? "vi" : "ko",
+        askLang,
         cleanQuestion.toLowerCase().replace(/\s+/g, " "),
       ]);
       const cachedAsk = cacheGet(askCacheKey);
@@ -664,7 +691,7 @@ Rules:
         required: ["answer", "citedSources", "isGroundedInSources"]
       };
 
-      const targetLangName = lang === "en" ? "English" : lang === "ja" ? "Japanese" : lang === "vi" ? "Vietnamese" : "Korean";
+      const targetLangName = LANGUAGE_META[askLang].english;
 
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
@@ -702,47 +729,93 @@ Strict OSINT Rules:
   // ---------------------------------------------------------------------------
   // 5. Transparent multilingual translation draft
   // ---------------------------------------------------------------------------
-  app.post("/api/products/translate", aiRateLimiter, aiDailyQuota, async (req, res) => {
+  app.post("/api/products/translate", aiRateLimiter, async (req, res) => {
     const requestId = newRequestId();
     res.setHeader("Cache-Control", "no-store");
     try {
-      const { name, summary, specs, targetLanguage, productId } = req.body ?? {};
-      const cleanName = typeof name === "string" ? name.trim().slice(0, 300) : "";
-      const cleanSummary = typeof summary === "string" ? summary.trim().slice(0, 3000) : "";
-      const cleanTarget = typeof targetLanguage === "string" ? targetLanguage.trim() : "";
+      const { productId, targetLanguage, name, summary, specs } = req.body ?? {};
+      const cleanTarget = typeof targetLanguage === "string" ? targetLanguage.trim().toLowerCase() : "";
 
-      if (!cleanName || !cleanSummary || !["ko", "en", "ja", "vi"].includes(cleanTarget)) {
+      if (!isAiTranslationLanguage(cleanTarget)) {
+        res.status(400).json({
+          error: "UNSUPPORTED_LANGUAGE",
+          message: `Translated dossier text is served in: ${AI_TRANSLATION_LANGUAGES.join(", ")}. Korean and English are stored in the dossier itself.`,
+        });
+        return;
+      }
+      const target = cleanTarget as AiTranslationLanguage;
+
+      // Preferred form: the server resolves the dossier itself, so the cache key
+      // and the translated text always describe the same published record.
+      const rawId = typeof productId === "string" ? productId.trim().slice(0, 128) : "";
+      const product =
+        rawId && /^[A-Za-z0-9_-]{1,128}$/.test(rawId) ? await resolveProduct(rawId) : null;
+
+      if (rawId && !product) {
+        res.status(404).json({ error: "PRODUCT_NOT_FOUND", message: "No dossier is published under this identifier." });
+        return;
+      }
+
+      const cleanName = product ? product.name : typeof name === "string" ? name.trim().slice(0, 300) : "";
+      const cleanSummary = product
+        ? product.summaryEn
+        : typeof summary === "string"
+        ? summary.trim().slice(0, 3000)
+        : "";
+      const cleanSpecs = product
+        ? product.specs.slice(0, 25).map((spec) => spec.labelEn)
+        : Array.isArray(specs)
+        ? specs.slice(0, 25).map((spec: unknown) => String(spec).slice(0, 120))
+        : [];
+
+      if (!cleanName || !cleanSummary) {
         res.status(400).json({ error: "Valid product name, summary, and supported targetLanguage are required." });
         return;
       }
 
-      const cleanSpecs = Array.isArray(specs)
-        ? specs.slice(0, 25).map((s: unknown) => String(s).slice(0, 120))
-        : [];
+      const sourceHash = product
+        ? translationSourceHash(product)
+        : cacheKey(["translate-source", cleanName, cleanSummary, cleanSpecs.join("|")]);
 
-      const translateCacheKey = cacheKey([
-        "translate",
-        String(productId || ""),
-        cleanTarget,
-        cleanName,
-        cleanSummary,
-        cleanSpecs.join("|"),
-      ]);
+      // 1. Persistent cache: memory, then Firestore. A hit costs no quota.
+      if (product) {
+        const stored = await getStoredTranslation(product.id, target, sourceHash);
+        if (stored) {
+          res.setHeader("X-AI-Cache", stored.from);
+          res.type("json").send(JSON.stringify(stored.draft));
+          return;
+        }
+      }
+
+      const translateCacheKey = cacheKey(["translate", rawId, target, sourceHash]);
       const cachedTranslation = cacheGet(translateCacheKey);
       if (cachedTranslation) {
-        res.setHeader("X-AI-Cache", "hit");
+        res.setHeader("X-AI-Cache", "memory");
         res.type("json").send(cachedTranslation);
         return;
       }
 
+      // 2. Model call — only now does this request consume AI budget.
+      const quota = takeAiQuota(clientIpOf(req));
+      if (!quota.allowed) {
+        res.setHeader("Retry-After", "3600");
+        res.status(429).json({
+          error: quota.scope === "global" ? "AI_GLOBAL_DAILY_LIMIT" : "AI_DAILY_LIMIT",
+          message:
+            quota.scope === "global"
+              ? "오늘 이 서비스의 AI 처리 한도에 도달했습니다. 한국어·영어 도감과 원문 링크는 계속 열람할 수 있습니다."
+              : `AI 번역은 IP당 하루 ${quota.limit}회까지 제공됩니다. 한국어·영어 도감은 그대로 열람할 수 있습니다.`,
+          messageEn:
+            quota.scope === "global"
+              ? "The public AI budget for today is spent. Korean and English dossiers remain readable."
+              : `AI translation is free up to ${quota.limit} calls per IP per day. Korean and English dossiers remain readable.`,
+          scope: quota.scope,
+          fallback: "original",
+        });
+        return;
+      }
+
       const ai = getGeminiClient();
-      const langNames: Record<string, string> = {
-        ko: "Korean",
-        en: "English",
-        ja: "Japanese",
-        vi: "Vietnamese",
-      };
-      const targetName = langNames[cleanTarget] || "English";
 
       const translationSchema = {
         type: Type.OBJECT,
@@ -751,19 +824,23 @@ Strict OSINT Rules:
           translatedSummary: { type: Type.STRING },
           translatedSpecLabels: {
             type: Type.ARRAY,
-            items: { type: Type.STRING }
+            items: { type: Type.STRING },
           },
-          safetyNotice: { type: Type.STRING }
+          safetyNotice: { type: Type.STRING },
         },
-        required: ["translatedName", "translatedSummary", "translatedSpecLabels", "safetyNotice"]
+        required: ["translatedName", "translatedSummary", "translatedSpecLabels", "safetyNotice"],
       };
+
+      const prompt = product
+        ? translationPrompt(product, target)
+        : `Translate into ${LANGUAGE_META[target].english}. Keep ALL model numbers, units, and standards unchanged.\n\nName: ${cleanName}\nSummary: ${cleanSummary}\nSpec labels: ${JSON.stringify(cleanSpecs)}`;
 
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
-        contents: `Translate into ${targetName}. Keep ALL model numbers, units, and standards unchanged.\n\nName: ${cleanName}\nSummary: ${cleanSummary}\nSpec labels: ${JSON.stringify(cleanSpecs)}`,
+        contents: prompt,
         config: {
           systemInstruction:
-            "Translate technical product descriptions accurately into the requested language. Preserve all model codes, part numbers, and SI units identically. Include a brief notice stating this is an unreviewed AI translation draft.",
+            "You translate technical product documentation for a public product reference site. Preserve all model codes, part numbers and SI units identically. Never invent specifications. The translation is an unreviewed draft and is labelled as such by the site.",
           responseMimeType: "application/json",
           responseSchema: translationSchema,
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -771,24 +848,41 @@ Strict OSINT Rules:
       });
 
       const parsed = JSON.parse((response.text ?? "{}").trim());
-      const payload = JSON.stringify({
+      const draft = {
         ...parsed,
-        targetLanguage: cleanTarget,
+        targetLanguage: target,
+        productId: product?.id,
+        sourceHash,
         generatedAt: new Date().toISOString().split("T")[0],
-        reviewStatus: "unreviewed_ai_draft",
-      });
+        reviewStatus: "unreviewed_ai_draft" as const,
+      };
+
+      // 3. Persist so the next visitor in this language is served from storage.
+      if (product) {
+        const labelCount = cleanSpecs.length;
+        if (Array.isArray(draft.translatedSpecLabels) && draft.translatedSpecLabels.length !== labelCount) {
+          draft.translatedSpecLabels = cleanSpecs.map(
+            (_: string, index: number) => draft.translatedSpecLabels?.[index] || ""
+          );
+        }
+        await saveTranslation(product.id, target, draft);
+      }
+
+      const payload = JSON.stringify(draft);
       cacheSet(translateCacheKey, payload, CACHE_TTL.translate);
+      res.setHeader("X-AI-Cache", "miss");
       res.type("json").send(payload);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      if (msg === "GEMINI_API_KEY_NOT_CONFIGURED") {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      if (errMsg === "GEMINI_API_KEY_NOT_CONFIGURED") {
         res.status(503).json({
           error: "AI_NOT_CONFIGURED",
-          message: "이 배포에서는 AI 번역이 아직 설정되지 않았습니다.",
+          message: "이 배포에서는 AI 번역이 아직 설정되지 않았습니다. 한국어·영어 도감은 그대로 열람할 수 있습니다.",
+          fallback: "original",
         });
         return;
       }
-      res.status(502).json(publicAiError("translate", error, requestId));
+      res.status(502).json({ ...publicAiError("translate", error, requestId), fallback: "original" });
     }
   });
 
@@ -886,8 +980,10 @@ Strict OSINT Rules:
         res.send(renderNotFoundPage(route.lang, CANONICAL_ORIGIN));
         return;
       }
-      const langPrefix = route.lang === "en" ? "/en" : "";
-      res.redirect(301, `${CANONICAL_ORIGIN}${langPrefix}/p/${encodeURIComponent(product.id)}`);
+      res.redirect(
+        301,
+        `${CANONICAL_ORIGIN}${LANGUAGE_META[route.lang].prefix}/p/${encodeURIComponent(product.id)}`
+      );
       return;
     }
 
@@ -900,7 +996,24 @@ Strict OSINT Rules:
         res.send(renderNotFoundPage(route.lang, CANONICAL_ORIGIN));
         return;
       }
-      await sendHtml(req, res, productPageMeta(product, route.lang, CANONICAL_ORIGIN));
+      // ja/zh/es/de pages carry the stored AI draft in their meta when one
+      // exists, so a crawler indexes the same text a reader sees. No model call
+      // ever happens while rendering HTML.
+      let localized: { name: string; summary: string } | null = null;
+      if (isAiTranslationLanguage(route.lang)) {
+        const stored = await getStoredTranslation(
+          product.id,
+          route.lang,
+          translationSourceHash(product)
+        );
+        if (stored) {
+          localized = {
+            name: stored.draft.translatedName,
+            summary: stored.draft.translatedSummary,
+          };
+        }
+      }
+      await sendHtml(req, res, productPageMeta(product, route.lang, CANONICAL_ORIGIN, localized));
       return;
     }
 

@@ -15,7 +15,11 @@ without an account.
 | Area | Behaviour |
 |---|---|
 | Catalogue | 23 curated seed dossiers (17 technical + 6 IT/home-appliance) (`src/data/seedProducts.ts`) merged with community records from Firestore, seeded IDs protected from takeover |
-| Real paths | `/p/:id`, `/en/p/:id`, `/submit`, `/compare`, `/methodology`, `/knowledge`, `/privacy`, `/terms`, `/rights`, `/01/:gtin` (GS1 → 301 to the dossier) |
+| Real paths | `/p/:id`, `/{lang}/p/:id`, `/{lang}/submit`, `/compare`, `/methodology`, `/knowledge`, `/privacy`, `/terms`, `/rights`, `/01/:gtin` (GS1 → 301 to the dossier) |
+| Languages | `ko` (default, no prefix) plus `en`, `ja`, `zh`, `es`, `de` under their own prefixes; header selector, dictionary in `src/i18n/translations.ts`, language table in `src/i18n/languages.ts` |
+| Translated dossiers | `ja`/`zh`/`es`/`de` dossier text comes from `/api/products/translate`, cached per product + language in Firestore (`translations/{productId}__{lang}`) so the model is called once; every page labels it an unreviewed AI draft and falls back to the original |
+| Brand assets | `scripts/brand/build_brand_assets.py` cuts the emblem out of the designer's 1024×1024 plate and writes `favicon.png` (512), `favicon-192.png`, `favicon-48.png`, `favicon.ico` (16–256), `apple-touch-icon.png`, `media/brand-emblem.png`, `og-image.png` (1200×630) and `og-badge.png` |
+| Local smoke | `scripts/smoke-local.sh` builds nothing, starts `dist/server.cjs` on a spare port and asserts 37 route/asset/API expectations across all six languages |
 | Server-rendered metadata | Every path answers with its own `<title>`, description, canonical, `hreflang`, Open Graph and `schema.org/Product` JSON-LD (`server/seo.ts`) |
 | Crawl files | `/sitemap.xml` and `/robots.txt` generated dynamically on the canonical domain; unknown paths return real HTTP 404 |
 | AI | `/api/products/extract`, `/ask`, `/translate` with per-IP rate limit, per-IP + global daily caps, response cache, masked errors |

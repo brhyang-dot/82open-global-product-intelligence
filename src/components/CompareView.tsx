@@ -1,6 +1,6 @@
 import { ArrowUpRight, ExternalLink, Scale, X } from 'lucide-react';
 import { ProductDossier, UILanguage } from '../types';
-import { CATEGORY_LABELS, STATUS_LABELS } from '../i18n/translations';
+import { CATEGORY_LABELS, STATUS_LABELS, msg } from '../i18n/translations';
 import { safeExternalHref } from '../utils/urlSafety';
 
 interface CompareViewProps {
@@ -40,15 +40,13 @@ export default function CompareView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-6">
         <div className="space-y-2">
           <div className="text-xs font-semibold text-blue-700 uppercase tracking-wider">
-            {lang === 'ko' ? '모델 간 중립 사양 대조' : 'Cross-Manufacturer Specification Matrix'}
+            {msg(lang, 'compare.eyebrow')}
           </div>
           <h1 className="text-2xl font-bold text-slate-900">
-            {lang === 'ko' ? '제품 모델 사양·출처 비교' : 'Model Comparison & Provenance Matrix'}
+            {msg(lang, 'compare.title')}
           </h1>
           <p className="text-sm text-slate-600">
-            {lang === 'ko'
-              ? '최대 3개 모델의 정격 사양, 단위, 원문 출처, 문서 수를 나란히 비교합니다.'
-              : 'Compare technical parameters, metric units, source verification tiers, and documentation side-by-side (up to 3 models).'}
+            {msg(lang, 'compare.intro')}
           </p>
         </div>
 
@@ -62,7 +60,7 @@ export default function CompareView({
               className="border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 bg-white outline-none focus:border-blue-700"
             >
               <option value="">
-                {lang === 'ko' ? '+ 비교 모델 추가 선택' : '+ Add model to compare'}
+                {msg(lang, 'compare.addModel')}
               </option>
               {availableToAdd.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -79,12 +77,10 @@ export default function CompareView({
           <Scale size={28} className="mx-auto text-slate-400" />
           <div className="space-y-1">
             <h2 className="text-base font-bold text-slate-900">
-              {lang === 'ko' ? '비교함에 담긴 모델이 없습니다' : 'No models selected for comparison'}
+              {msg(lang, 'compare.emptyTitle')}
             </h2>
             <p className="text-sm text-slate-500">
-              {lang === 'ko'
-                ? '제품 도감에서 [비교 담기]를 누르거나 위 드롭다운에서 모델을 선택하세요.'
-                : 'Select models from the catalog or use the selector above to compare up to 3 dossiers.'}
+              {msg(lang, 'compare.empty')}
             </p>
           </div>
           <button
@@ -92,7 +88,7 @@ export default function CompareView({
             onClick={onBackToCatalog}
             className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
           >
-            {lang === 'ko' ? '제품 도감으로 이동' : 'Browse Catalog'}
+            {msg(lang, 'compare.browse')}
           </button>
         </div>
       ) : (
@@ -101,7 +97,7 @@ export default function CompareView({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 align-top">
                 <th className="p-5 w-48 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                  {lang === 'ko' ? '비교 항목' : 'Attribute'}
+                  {msg(lang, 'compare.attribute')}
                 </th>
                 {selectedProducts.map((p) => (
                   <th key={p.id} className="p-5 border-l border-slate-200 min-w-[220px]">
@@ -135,7 +131,7 @@ export default function CompareView({
             <tbody className="divide-y divide-slate-100 text-xs">
               <tr>
                 <td className="p-4 font-semibold text-slate-700 bg-slate-50/50">
-                  {lang === 'ko' ? '분야' : 'Domain'}
+                  {msg(lang, 'compare.domain')}
                 </td>
                 {selectedProducts.map((p) => (
                   <td key={p.id} className="p-4 border-l border-slate-100 text-slate-700">
@@ -145,7 +141,7 @@ export default function CompareView({
               </tr>
               <tr>
                 <td className="p-4 font-semibold text-slate-700 bg-slate-50/50">
-                  {lang === 'ko' ? '정보 상태' : 'Verification Status'}
+                  {msg(lang, 'compare.status')}
                 </td>
                 {selectedProducts.map((p) => (
                   <td key={p.id} className="p-4 border-l border-slate-100 font-medium text-slate-900">
@@ -155,7 +151,7 @@ export default function CompareView({
               </tr>
               <tr>
                 <td className="p-4 font-semibold text-slate-700 bg-slate-50/50">
-                  {lang === 'ko' ? '최종 확인일' : 'Last Verified'}
+                  {msg(lang, 'dossier.lastVerified')}
                 </td>
                 {selectedProducts.map((p) => (
                   <td key={p.id} className="p-4 border-l border-slate-100 font-mono tabular-nums text-slate-700">
@@ -165,7 +161,7 @@ export default function CompareView({
               </tr>
               <tr>
                 <td className="p-4 font-semibold text-slate-700 bg-slate-50/50">
-                  {lang === 'ko' ? '연결 매뉴얼' : 'Linked Manuals'}
+                  {msg(lang, 'compare.manuals')}
                 </td>
                 {selectedProducts.map((p) => (
                   <td key={p.id} className="p-4 border-l border-slate-100 tabular-nums">

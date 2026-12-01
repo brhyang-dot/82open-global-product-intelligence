@@ -44,11 +44,10 @@ import {
   CONTACT_EMAIL,
   LICENCE_NAME,
   LICENCE_URL,
-  OPERATING_PRINCIPLES_EN,
-  OPERATING_PRINCIPLES_KO,
+  OPERATING_PRINCIPLES,
 } from './data/siteConfig';
 import { parseRoute, routePath, type RouteState } from './router';
-import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY } from './i18n/translations';
+import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY, msg } from './i18n/translations';
 import {
   CorrectionReport,
   InformationStatus,
@@ -58,6 +57,7 @@ import {
   UILanguage,
 } from './types';
 import TopBar from './components/TopBar';
+import LanguageSwitcher from './components/LanguageSwitcher';
 import ProductCard from './components/ProductCard';
 import ProductDossierView from './components/ProductDossierView';
 import SourceImportView from './components/SourceImportView';
@@ -333,20 +333,16 @@ export default function App() {
   const handleSignIn = async () => {
     try {
       await signInWithPopup(auth, googleProvider);
-      showToast(lang === 'ko' ? 'Google 계정으로 로그인되었습니다.' : 'Signed in with Google.');
+      showToast(msg(lang, 'toast.signedIn'));
     } catch (err) {
-      showToast(
-        lang === 'ko'
-          ? '로그인 창이 닫혔거나 인증에 실패했습니다.'
-          : 'Sign-in cancelled or failed.'
-      );
+      showToast(msg(lang, 'toast.signInFailed'));
       console.warn('Auth error:', err);
     }
   };
 
   const handleSignOut = async () => {
     await signOut(auth);
-    showToast(lang === 'ko' ? '로그아웃되었습니다.' : 'Signed out.');
+    showToast(msg(lang, 'toast.signedOut'));
   };
 
   const handleToggleCompare = (id: string) => {
@@ -355,11 +351,7 @@ export default function App() {
         return prev.filter((item) => item !== id);
       }
       if (prev.length >= 3) {
-        showToast(
-          lang === 'ko'
-            ? '모델 비교는 최대 3개까지 동시에 담을 수 있습니다.'
-            : 'Compare tray holds up to 3 models at a time.'
-        );
+        showToast(msg(lang, 'toast.compareLimit'));
         return prev;
       }
       return [...prev, id];
@@ -377,7 +369,7 @@ export default function App() {
     try {
       if (alreadySaved) {
         await deleteDoc(docRef);
-        showToast(lang === 'ko' ? '저장 목록에서 제거했습니다.' : 'Removed from saved list.');
+        showToast(msg(lang, 'toast.unsaved'));
       } else {
         await setDoc(docRef, {
           productId: product.id,
@@ -385,7 +377,7 @@ export default function App() {
           modelNumber: product.modelNumber.slice(0, 100),
           savedAt: serverTimestamp(),
         });
-        showToast(lang === 'ko' ? '내 저장 목록에 추가했습니다.' : 'Saved to your workspace.');
+        showToast(msg(lang, 'toast.saved'));
       }
     } catch (err) {
       handleFirestoreError(err, alreadySaved ? OperationType.DELETE : OperationType.WRITE, path);
@@ -459,11 +451,7 @@ export default function App() {
     const path = `products/${dossier.id}`;
     try {
       await setDoc(doc(db, 'products', dossier.id), payload);
-      showToast(
-        lang === 'ko'
-          ? '새 제품 도감이 공개 저장소에 등록되었습니다. 공유 QR로 바로 배포할 수 있습니다.'
-          : 'New product dossier published. Share it right away with its QR code.'
-      );
+      showToast(msg(lang, 'toast.published'));
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, path);
     }
@@ -513,11 +501,7 @@ export default function App() {
     const path = `reports/${reportId}`;
     try {
       await setDoc(doc(db, 'reports', reportId), docPayload);
-      showToast(
-        lang === 'ko'
-          ? '수정 제보가 공개 이력에 접수되었습니다.'
-          : 'Correction report submitted to public log.'
-      );
+      showToast(msg(lang, 'toast.reportSent'));
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, path);
     }
@@ -554,11 +538,7 @@ export default function App() {
     const path = `claims/${claimId}`;
     try {
       await setDoc(doc(db, 'claims', claimId), docPayload);
-      showToast(
-        lang === 'ko'
-          ? '제조사 소유권 확인 요청이 비공개 심사 대기열에 등록되었습니다.'
-          : 'Ownership claim submitted privately for domain verification.'
-      );
+      showToast(msg(lang, 'toast.claimSent'));
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, path);
     }
@@ -684,12 +664,10 @@ export default function App() {
           <div className="max-w-2xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
             <p className="text-xs font-mono text-slate-400">404</p>
             <h1 className="text-xl font-bold text-slate-900">
-              {lang === 'ko' ? '이 주소에는 등록된 페이지가 없습니다' : 'Nothing is published at this address'}
+              {msg(lang, 'notfound.title')}
             </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
-              {lang === 'ko'
-                ? '주소가 바뀌었거나 모델 식별자가 정확하지 않을 수 있습니다. 모델번호로 다시 검색하거나 전체 도감을 열어보세요.'
-                : 'The address may have changed or the model identifier may be off. Search by model number or open the full catalog.'}
+              {msg(lang, 'notfound.body')}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <button
@@ -697,14 +675,14 @@ export default function App() {
                 onClick={() => handleNavigate('catalog')}
                 className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
               >
-                {lang === 'ko' ? '제품 도감으로' : 'Back to catalog'}
+                {msg(lang, 'notfound.catalog')}
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigate('rights')}
                 className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer"
               >
-                {lang === 'ko' ? '권리·정정 신고' : 'Copyright & corrections'}
+                {msg(lang, 'notfound.rights')}
               </button>
             </div>
           </div>
@@ -802,7 +780,7 @@ export default function App() {
 
                       {/* Quiet quick-jump model examples (plain links, zero pill badges) */}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                        <span>{lang === 'ko' ? '빠른 모델 조회:' : 'Quick identifiers:'}</span>
+                        <span>{msg(lang, 'home.quickLookup')}</span>
                         {['E2E-X2D1-N', '87V', 'DHP486Z', '6205-2RSH', 'LRS-350-24'].map((code) => (
                           <button
                             key={code}
@@ -825,21 +803,17 @@ export default function App() {
                     <div className="flex-1 min-h-[220px] rounded-xl overflow-hidden border border-slate-200 bg-slate-100 relative">
                       <img
                         src={PRODUCT_VISUALS.heroWorkbench}
-                        alt={
-                          lang === 'ko'
-                            ? '82SHOPS 글로벌 산업·전자 제품 기술 검증 연구 환경'
-                            : '82SHOPS global industrial and electronic product reference laboratory'
-                        }
+                        alt={msg(lang, 'home.heroAlt')}
                         className="w-full h-full object-cover"
                       />
                     </div>
                     <div className="pt-2 flex items-center justify-between text-[11px] text-slate-400">
                       <span>
-                        {lang === 'ko'
-                          ? '6개 검증 분야 · 출처 및 저작권 범위 투명 표기'
-                          : '6 Verification Domains · Source & License Provenance'}
+                        {msg(lang, 'home.heroCaption')}
                       </span>
-                      <span className="font-mono tabular-nums">{allProducts.length} dossiers</span>
+                      <span className="font-mono tabular-nums">
+                        {allProducts.length} {msg(lang, 'home.dossiers')}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -910,31 +884,7 @@ export default function App() {
                   </label>
 
                   {/* Language Switcher */}
-                  <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
-                    <Globe size={13} className="text-slate-400 ml-2 mr-1" />
-                    <button
-                      type="button"
-                      onClick={() => handleLanguageChange('ko')}
-                      className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
-                        lang === 'ko'
-                          ? 'bg-slate-900 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      KO
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleLanguageChange('en')}
-                      className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
-                        lang === 'en'
-                          ? 'bg-slate-900 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      EN
-                    </button>
-                  </div>
+                  <LanguageSwitcher lang={lang} onChange={handleLanguageChange} variant="compact" />
 
                   {/* Optional Google Auth & Saved Filter */}
                   {currentUser ? (
@@ -1051,9 +1001,7 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Scale size={15} className="text-blue-700 shrink-0" />
               <span className="font-semibold text-slate-900 tabular-nums">
-                {lang === 'ko'
-                  ? `모델 비교 (${compareIds.length}/3)`
-                  : `Compare Tray (${compareIds.length}/3)`}
+                {t.navCompare} ({compareIds.length}/3)
               </span>
               <span className="text-slate-300">|</span>
               {comparedProducts.map((cp) => (
@@ -1101,10 +1049,10 @@ export default function App() {
           <section className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 space-y-2">
             <div className="flex items-center gap-2 text-slate-900 font-semibold text-xs">
               <ShieldCheck size={14} className="text-blue-700" />
-              {lang === 'ko' ? '공익 운영 원칙 · 무료 · 광고 없음 · 회원가입 불필요' : 'Public-interest principles · Free · No ads · No account needed'}
+              {msg(lang, 'footer.principles')}
             </div>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 leading-relaxed">
-              {(lang === 'ko' ? OPERATING_PRINCIPLES_KO : OPERATING_PRINCIPLES_EN).map((item) => (
+              {OPERATING_PRINCIPLES[lang].map((item) => (
                 <li key={item} className="flex gap-1.5">
                   <span aria-hidden="true" className="text-slate-300">
                     —
@@ -1121,18 +1069,17 @@ export default function App() {
               <div className="flex items-center gap-3">
                 <img
                   src={PRODUCT_VISUALS.brandLogo}
-                  alt="82SHOPS Brand Emblem"
-                  referrerPolicy="no-referrer"
-                  className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
+                  alt="82SHOPS emblem"
+                  width={36}
+                  height={36}
+                  className="w-9 h-9 rounded-lg object-contain shrink-0"
                 />
                 <div className="font-bold text-sm text-slate-900 font-display">
                   82SHOPS · Open Global Product Intelligence
                 </div>
               </div>
               <p className="max-w-md leading-relaxed text-slate-600">
-                {lang === 'ko'
-                  ? '비상업 중립 제품 지식 아카이브입니다. 광고·결제·유료 순위 개입이 없으며, 원문 매뉴얼의 저작권은 각 제조사에 있습니다.'
-                  : 'Non-commercial neutral product knowledge archive. No checkout, ads, or pay-to-rank. Original manual copyrights remain with each manufacturer.'}
+                {msg(lang, 'footer.charter')}
               </p>
               <div className="pt-1">
                 <a
@@ -1140,8 +1087,8 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 text-slate-700 hover:text-blue-700 font-medium transition-colors"
                 >
                   <Mail size={13} className="text-slate-400 shrink-0" />
-                  <span>{lang === 'ko' ? '문의 및 권리·정정 연락처:' : 'Contact:'}</span>
-                  <span className="font-mono">sockopower@gmail.com</span>
+                  <span>{msg(lang, 'footer.contact')}</span>
+                  <span className="font-mono">{CONTACT_EMAIL}</span>
                 </a>
               </div>
             </div>
@@ -1149,7 +1096,7 @@ export default function App() {
             {/* Knowledge Base Educational Section */}
             <div className="md:col-span-4 space-y-3">
               <div className="font-semibold text-slate-900">
-                {lang === 'ko' ? 'Knowledge Base · 교육 가이드' : 'Knowledge Base'}
+                {msg(lang, 'footer.knowledge')}
               </div>
               <ul className="space-y-2.5">
                 <li>
@@ -1159,14 +1106,10 @@ export default function App() {
                     className="text-left group cursor-pointer"
                   >
                     <span className="font-medium text-slate-800 group-hover:text-blue-700 transition-colors">
-                      {lang === 'ko'
-                        ? '제품 OSINT 조사 모범 사례'
-                        : 'OSINT Best Practices for Product Research'}
+                      {msg(lang, 'footer.knowledgeOsint')}
                     </span>
                     <span className="block text-[11px] text-slate-500 mt-0.5">
-                      {lang === 'ko'
-                        ? '모델·지역 SKU 교차 검증, 1차 출처 우선주의, 저작권 범위'
-                        : 'Identifier triangulation, primary sources & archival ethics'}
+                      {msg(lang, 'footer.knowledgeOsintDesc')}
                     </span>
                   </button>
                 </li>
@@ -1177,14 +1120,10 @@ export default function App() {
                     className="text-left group cursor-pointer"
                   >
                     <span className="font-medium text-slate-800 group-hover:text-blue-700 transition-colors">
-                      {lang === 'ko'
-                        ? '정품 판별 및 인증 검증 가이드'
-                        : 'Product Authentication & GS1 GTIN Verification'}
+                      {msg(lang, 'footer.knowledgeAuth')}
                     </span>
                     <span className="block text-[11px] text-slate-500 mt-0.5">
-                      {lang === 'ko'
-                        ? 'Mod-10 체크 디지트 검사기, 3요소 인증 조회, 명판 점검'
-                        : 'Live GTIN check-digit validator, UL/CE/KC lookup & nameplate checks'}
+                      {msg(lang, 'footer.knowledgeAuthDesc')}
                     </span>
                   </button>
                 </li>
@@ -1194,7 +1133,7 @@ export default function App() {
                     onClick={() => handleOpenKnowledge('all')}
                     className="font-semibold text-blue-700 hover:underline cursor-pointer"
                   >
-                    {lang === 'ko' ? 'Knowledge Base 전체 보기 →' : 'Open Full Knowledge Base →'}
+                    {msg(lang, 'footer.knowledgeAll')}
                   </button>
                 </li>
               </ul>
@@ -1203,7 +1142,7 @@ export default function App() {
             {/* Platform & Open Data */}
             <div className="md:col-span-3 space-y-3">
               <div className="font-semibold text-slate-900">
-                {lang === 'ko' ? '운영 기준 및 공개 데이터' : 'Standards & Open Data'}
+                {msg(lang, 'footer.standards')}
               </div>
               <ul className="space-y-2">
                 <li>
@@ -1230,7 +1169,7 @@ export default function App() {
                     onClick={() => handleNavigate('privacy')}
                     className="hover:text-slate-900 font-medium cursor-pointer"
                   >
-                    {lang === 'ko' ? '개인정보 처리방침' : 'Privacy Policy'}
+                    {msg(lang, 'footer.privacy')}
                   </button>
                 </li>
                 <li>
@@ -1239,7 +1178,7 @@ export default function App() {
                     onClick={() => handleNavigate('terms')}
                     className="hover:text-slate-900 font-medium cursor-pointer"
                   >
-                    {lang === 'ko' ? '이용약관' : 'Terms of Use'}
+                    {msg(lang, 'footer.terms')}
                   </button>
                 </li>
                 <li>
@@ -1248,7 +1187,7 @@ export default function App() {
                     onClick={() => handleNavigate('rights')}
                     className="hover:text-slate-900 font-medium cursor-pointer"
                   >
-                    {lang === 'ko' ? '저작권·정정·권리침해 신고' : 'Copyright, Corrections & Takedown'}
+                    {msg(lang, 'footer.rights')}
                   </button>
                 </li>
                 {isAdmin && (
@@ -1258,7 +1197,7 @@ export default function App() {
                       onClick={() => handleNavigate('admin')}
                       className="hover:text-slate-900 font-medium cursor-pointer"
                     >
-                      {lang === 'ko' ? '관리자 검토 콘솔' : 'Maintenance console'}
+                      {msg(lang, 'footer.admin')}
                     </button>
                   </li>
                 )}
@@ -1284,10 +1223,7 @@ export default function App() {
 
           <div className="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-slate-400">
             <span>
-              {lang === 'ko'
-                ? '서지 메타데이터 및 요약 공개 범위: CC BY-SA 4.0 · 공식 매뉴얼 원문 권리는 각 제조사에 귀속됩니다.'
-                : 'Bibliographic summaries open under CC BY-SA 4.0 · Original manuals remain copyright of respective manufacturers.'}
-              {lang === 'ko' ? ' ' : ' '}
+              {msg(lang, 'footer.licence')}{' '}
               <a href={LICENCE_URL} target="_blank" rel="noopener noreferrer" className="font-mono underline">
                 {LICENCE_NAME}
               </a>

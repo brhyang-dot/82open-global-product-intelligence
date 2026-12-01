@@ -4,6 +4,8 @@ import { Check, Copy, Download, X } from 'lucide-react';
 import { ProductDossier, UILanguage } from '../types';
 import { productShareUrl } from '../router';
 import { LICENCE_NAME, SITE_ORIGIN } from '../data/siteConfig';
+import { LANGUAGE_META, UI_LANGUAGES } from '../i18n/languages';
+import { msg } from '../i18n/translations';
 
 interface QrShareModalProps {
   product: ProductDossier;
@@ -12,7 +14,7 @@ interface QrShareModalProps {
 }
 
 export default function QrShareModal({ product, lang, onClose }: QrShareModalProps) {
-  const [shareLang, setShareLang] = useState<'ko' | 'en'>(lang);
+  const [shareLang, setShareLang] = useState<UILanguage>(lang);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrSvg, setQrSvg] = useState<string>('');
   const [copied, setCopied] = useState(false);
@@ -91,7 +93,7 @@ export default function QrShareModal({ product, lang, onClose }: QrShareModalPro
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">
-              {lang === 'ko' ? '공유 링크 & QR 코드 생성' : 'Share Link & Printable QR Code'}
+              {msg(lang, 'share.title')}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
               {product.manufacturer} · <span className="font-mono">{product.modelNumber}</span>
@@ -110,27 +112,22 @@ export default function QrShareModal({ product, lang, onClose }: QrShareModalPro
         {/* Language-preserving link selector */}
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs font-medium text-slate-700">
-            {lang === 'ko' ? '도착 페이지 언어 설정' : 'Target Language'}
+            {msg(lang, 'share.targetLang')}
           </span>
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-            <button
-              type="button"
-              onClick={() => setShareLang('ko')}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                shareLang === 'ko' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              한국어 (KO)
-            </button>
-            <button
-              type="button"
-              onClick={() => setShareLang('en')}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                shareLang === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              English (EN)
-            </button>
+          <div className="flex flex-wrap items-center justify-end gap-1 p-1 bg-slate-100 rounded-lg">
+            {UI_LANGUAGES.map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setShareLang(code)}
+                lang={LANGUAGE_META[code].htmlLang}
+                className={`px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                  shareLang === code ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {LANGUAGE_META[code].native}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -146,9 +143,7 @@ export default function QrShareModal({ product, lang, onClose }: QrShareModalPro
             <div className="w-44 h-44 bg-white border border-slate-200 rounded-lg animate-pulse" />
           )}
           <p className="text-[11px] text-slate-500 text-center leading-relaxed">
-            {lang === 'ko'
-              ? '제품 포장, 매뉴얼 인쇄물 또는 현장 장비 라벨에 부착해 다국어 사양으로 바로 연결하세요.'
-              : 'Print on packaging, manuals, or equipment labels for instant multilingual specification lookup.'}
+            {msg(lang, 'share.printNote')}
           </p>
         </div>
 
@@ -167,14 +162,14 @@ export default function QrShareModal({ product, lang, onClose }: QrShareModalPro
               className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {copied ? <Check size={14} /> : <Copy size={14} />}
-              <span>{copied ? (lang === 'ko' ? '복사됨' : 'Copied') : (lang === 'ko' ? '복사' : 'Copy')}</span>
+              <span>{copied ? msg(lang, 'share.copied') : msg(lang, 'share.copy')}</span>
             </button>
           </div>
 
           {gs1Link && (
             <div className="space-y-1 text-[11px] text-slate-500">
               <div className="font-mono truncate">
-                {lang === 'ko' ? 'GS1 바코드 진입점: ' : 'GS1 barcode resolver: '}
+                {msg(lang, 'share.gs1')}
                 <a href={`${SITE_ORIGIN}/01/${product.gtin}`} className="underline hover:text-slate-800" target="_blank" rel="noopener noreferrer">
                   {SITE_ORIGIN}/01/{product.gtin}
                 </a>
@@ -183,9 +178,7 @@ export default function QrShareModal({ product, lang, onClose }: QrShareModalPro
             </div>
           )}
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            {lang === 'ko'
-              ? `고유 실경로 링크입니다. 서지 메타데이터·요약은 ${LICENCE_NAME}, 원문 매뉴얼 권리는 각 제조사에 있습니다.`
-              : `This is the dossier's own canonical path. Metadata and summaries are ${LICENCE_NAME}; manuals remain with their manufacturers.`}
+            {msg(lang, 'share.note').replace('{licence}', LICENCE_NAME)}
           </p>
         </div>
 

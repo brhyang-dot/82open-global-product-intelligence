@@ -19,16 +19,17 @@ import {
   ThumbsUp,
 } from 'lucide-react';
 import {
+  AiTranslationLanguage,
   CorrectionReport,
   ProductDossier,
   ReportType,
   UILanguage,
 } from '../types';
-import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY } from '../i18n/translations';
+import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY, msg } from '../i18n/translations';
+import { AI_TRANSLATION_LANGUAGES, LANGUAGE_META, isAiTranslationLanguage } from '../i18n/languages';
 import { safeExternalHref } from '../utils/urlSafety';
 import { productPath, searchPath } from '../router';
-import { IMAGE_DISCLOSURE_EN, IMAGE_DISCLOSURE_KO } from '../data/productAssets';
-import { LICENCE_NAME, LICENCE_URL } from '../data/siteConfig';
+import { LICENCE_NAME, LICENCE_SCOPE, LICENCE_URL } from '../data/siteConfig';
 import ProductSchematicVisual from './ProductSchematicVisual';
 import QrShareModal from './QrShareModal';
 import ReportErrorModal from './ReportErrorModal';
@@ -83,6 +84,7 @@ interface LiveTranslation {
   translatedSpecLabels: string[];
   safetyNotice: string;
   generatedAt: string;
+  source?: 'live' | 'cache';
 }
 
 export default function ProductDossierView({
@@ -114,7 +116,7 @@ export default function ProductDossierView({
   const [helpfulVote, setHelpfulVote] = useState<'yes' | 'no' | null>(null);
 
   // On-Demand Multilingual Translation Preview (Section 6)
-  const [previewLang, setPreviewLang] = useState<'default' | 'ja' | 'vi'>('default');
+  const [previewLang, setPreviewLang] = useState<'default' | AiTranslationLanguage>('default');
   const [liveTranslation, setLiveTranslation] = useState<LiveTranslation | null>(null);
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
@@ -150,22 +152,19 @@ export default function ProductDossierView({
     );
   }, [product.id, product.modelNumber, product.manufacturer, product.category]);
 
-  const handleRequestTranslation = async (target: 'ja' | 'vi') => {
+  const handleRequestTranslation = async (target: AiTranslationLanguage) => {
     setPreviewLang(target);
     if (liveTranslation && liveTranslation.targetLanguage === target) return;
 
     setTranslating(true);
     setTranslateError(null);
     try {
+      // The server resolves the dossier itself and checks its persistent
+      // translation cache first, so a repeat visit costs no model call.
       const res = await fetch('/api/products/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: product.name,
-          summary: product.summaryEn,
-          specs: product.specs.map((s) => s.labelEn),
-          targetLanguage: target,
-        }),
+        body: JSON.stringify({ productId: product.id, targetLanguage: target }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -173,12 +172,26 @@ export default function ProductDossierView({
       }
       setLiveTranslation(data);
     } catch (err) {
-      setTranslateError(err instanceof Error ? err.message : 'Translation failed.');
-      setPreviewLang('default');
+      setTranslateError(msg(lang, 'dossier.translateFailed'));
+      console.warn('Translation request failed:', err);
     } finally {
       setTranslating(false);
     }
   };
+
+  // A dossier opened in ja/zh/es/de is shown as an AI translation draft: one
+  // translation per product and language, then served from the cache.
+  useEffect(() => {
+    if (!isAiTranslationLanguage(lang)) {
+      setPreviewLang('default');
+      setLiveTranslation(null);
+      setTranslateError(null);
+      return;
+    }
+    setPreviewLang(lang);
+    void handleRequestTranslation(lang);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang, product.id]);
 
   const handleAskQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -233,19 +246,23 @@ export default function ProductDossierView({
     URL.revokeObjectURL(url);
   };
 
+  const activeTranslationLang: AiTranslationLanguage | null =
+    previewLang !== 'default' ? previewLang : null;
+  const activeTranslation =
+    activeTranslationLang && liveTranslation && liveTranslation.targetLanguage === activeTranslationLang
+      ? liveTranslation
+      : null;
+
   const displayName =
-    previewLang !== 'default' && liveTranslation?.targetLanguage === previewLang
-      ? liveTranslation.translatedName
-      : lang === 'ko'
-      ? product.nameKo
-      : product.name;
+    activeTranslation?.translatedName || (lang === 'ko' ? product.nameKo : product.name);
 
   const displaySummary =
-    previewLang !== 'default' && liveTranslation?.targetLanguage === previewLang
-      ? liveTranslation.translatedSummary
-      : lang === 'ko'
-      ? product.summaryKo
-      : product.summaryEn;
+    activeTranslation?.translatedSummary ||
+    (lang === 'ko' ? product.summaryKo : product.summaryEn);
+
+  const specLabel = (spec: { labelEn: string; labelKo: string }, idx: number) =>
+    activeTranslation?.translatedSpecLabels?.[idx] ||
+    (lang === 'ko' ? spec.labelKo : spec.labelEn);
 
   const productReports = reports.filter((r) => r.productId === product.id);
   // Every recorded relation is reachable: a known dossier links to its own
@@ -387,7 +404,7 @@ export default function ProductDossierView({
                 <div className="pt-2 flex flex-wrap items-center gap-2">
                   <span className="text-xs text-slate-500 inline-flex items-center gap-1">
                     <Globe size={13} />
-                    <span>{lang === 'ko' ? '언어 초안 보기:' : 'Language draft:'}</span>
+                    <span>{msg(lang, 'dossier.languageDraft')}</span>
                   </span>
                   <button
                     type="button"
@@ -400,28 +417,21 @@ export default function ProductDossierView({
                   >
                     {lang === 'ko' ? '한국어 / EN' : 'EN / KO'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRequestTranslation('ja')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer transition-colors ${
-                      previewLang === 'ja'
-                        ? 'bg-slate-900 border-slate-900 text-white'
-                        : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    日本語 (AI)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRequestTranslation('vi')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer transition-colors ${
-                      previewLang === 'vi'
-                        ? 'bg-slate-900 border-slate-900 text-white'
-                        : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Tiếng Việt (AI)
-                  </button>
+                  {AI_TRANSLATION_LANGUAGES.map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => handleRequestTranslation(code)}
+                      lang={LANGUAGE_META[code].htmlLang}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer transition-colors ${
+                        previewLang === code
+                          ? 'bg-slate-900 border-slate-900 text-white'
+                          : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {LANGUAGE_META[code].native} (AI)
+                    </button>
+                  ))}
                 </div>
 
                 {/* Primary Outbound Link */}
@@ -438,7 +448,7 @@ export default function ProductDossierView({
 
                   <span className="text-[11px] text-slate-400 leading-relaxed">
                     {product.imageAttribution ? `${product.imageAttribution} · ` : ''}
-                    {lang === 'ko' ? IMAGE_DISCLOSURE_KO : IMAGE_DISCLOSURE_EN}
+                    {msg(lang, 'dossier.imageDisclosure')}
                   </span>
                 </div>
               </div>
@@ -448,42 +458,36 @@ export default function ProductDossierView({
           {/* Safety & Translation Notice Banner (Section 6) */}
           {(product.aiTranslationMeta.hasSafetyWarning ||
             product.aiTranslationMeta.reviewStatus === 'unreviewed_ai_draft' ||
-            previewLang !== 'default') && (
+            Boolean(activeTranslation)) && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
               <AlertTriangle size={18} className="text-amber-700 shrink-0 mt-0.5" />
               <div className="space-y-1 text-xs text-amber-900 leading-relaxed">
                 <p className="font-semibold">
-                  {previewLang !== 'default'
-                    ? `${liveTranslation?.safetyNotice || t.safetyTranslationWarning}`
+                  {activeTranslation
+                    ? activeTranslation.safetyNotice || t.safetyTranslationWarning
                     : t.safetyTranslationWarning}
                 </p>
                 <p className="text-amber-800 tabular-nums">
-                  {lang === 'ko'
-                    ? `원문 언어: ${product.sourceLanguage.toUpperCase()} · 번역 대상: ${
-                        previewLang !== 'default'
-                          ? previewLang.toUpperCase()
-                          : product.aiTranslationMeta.translatedTo.toUpperCase()
-                      } · 생성일: ${
-                        previewLang !== 'default' && liveTranslation
-                          ? liveTranslation.generatedAt
-                          : product.aiTranslationMeta.generatedAt
-                      } · 검토 상태: ${
-                        previewLang !== 'default' || product.aiTranslationMeta.reviewStatus === 'unreviewed_ai_draft'
-                          ? '미검토 AI 번역 초안'
-                          : '검토 완료'
-                      }`
-                    : `Source: ${product.sourceLanguage.toUpperCase()} · Translated to: ${
-                        previewLang !== 'default'
-                          ? previewLang.toUpperCase()
-                          : product.aiTranslationMeta.translatedTo.toUpperCase()
-                      } · Generated: ${
-                        previewLang !== 'default' && liveTranslation
-                          ? liveTranslation.generatedAt
-                          : product.aiTranslationMeta.generatedAt
-                      } · Status: ${
-                        previewLang !== 'default' || product.aiTranslationMeta.reviewStatus === 'unreviewed_ai_draft'
-                          ? 'Unreviewed AI Draft'
-                          : 'Reviewed'
+                  {activeTranslation && activeTranslationLang
+                    ? `${msg(lang, 'dossier.sourceLine')}: ${product.sourceLanguage.toUpperCase()} · ${msg(
+                        lang,
+                        'dossier.targetLine'
+                      )}: ${activeTranslationLang.toUpperCase()} · ${msg(lang, 'dossier.generatedLine')}: ${
+                        activeTranslation?.generatedAt || '—'
+                      } · ${msg(lang, 'dossier.reviewLine')}: ${msg(lang, 'dossier.unreviewed')}`
+                    : `${msg(lang, 'dossier.sourceLine')}: ${product.sourceLanguage.toUpperCase()} · ${msg(
+                        lang,
+                        'dossier.targetLine'
+                      )}: ${product.aiTranslationMeta.translatedTo.toUpperCase()} · ${msg(
+                        lang,
+                        'dossier.generatedLine'
+                      )}: ${product.aiTranslationMeta.generatedAt} · ${msg(
+                        lang,
+                        'dossier.reviewLine'
+                      )}: ${
+                        product.aiTranslationMeta.reviewStatus === 'unreviewed_ai_draft'
+                          ? msg(lang, 'dossier.unreviewed')
+                          : msg(lang, 'dossier.reviewed')
                       }`}
                 </p>
               </div>
@@ -495,7 +499,7 @@ export default function ProductDossierView({
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
               <h2 className="text-sm font-bold text-slate-900">{t.specsTable}</h2>
               <span className="text-xs text-slate-500 font-mono tabular-nums">
-                {product.specs.length} specs
+                {product.specs.length} {msg(lang, 'spec.count')}
               </span>
             </div>
 
@@ -503,22 +507,15 @@ export default function ProductDossierView({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                    <th className="py-2.5 px-6">{lang === 'ko' ? '항목' : 'Parameter'}</th>
-                    <th className="py-2.5 px-4">{lang === 'ko' ? '규격 값' : 'Value'}</th>
-                    <th className="py-2.5 px-4">{lang === 'ko' ? '단위 / 조건' : 'Unit / Condition'}</th>
-                    <th className="py-2.5 px-6">{lang === 'ko' ? '근거 출처' : 'Source Reference'}</th>
+                    <th className="py-2.5 px-6">{msg(lang, 'spec.parameter')}</th>
+                    <th className="py-2.5 px-4">{msg(lang, 'spec.value')}</th>
+                    <th className="py-2.5 px-4">{msg(lang, 'spec.unit')}</th>
+                    <th className="py-2.5 px-6">{msg(lang, 'spec.source')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {product.specs.map((spec, idx) => {
-                    const label =
-                      previewLang !== 'default' &&
-                      liveTranslation?.targetLanguage === previewLang &&
-                      liveTranslation.translatedSpecLabels[idx]
-                        ? liveTranslation.translatedSpecLabels[idx]
-                        : lang === 'ko'
-                        ? spec.labelKo
-                        : spec.labelEn;
+                    const label = specLabel(spec, idx);
 
                     return (
                       <tr key={`${spec.labelEn}-${idx}`} className="hover:bg-slate-50/70">
@@ -568,9 +565,7 @@ export default function ProductDossierView({
 
             {product.documents.length === 0 ? (
               <div className="p-6 text-sm text-slate-500">
-                {lang === 'ko'
-                  ? '등록된 매뉴얼 링크가 아직 없습니다. 누락된 매뉴얼 제보 버튼으로 공식 링크를 제안할 수 있습니다.'
-                  : 'No external manual links recorded yet. Use Report Error / Missing Doc to suggest an official document link.'}
+                {msg(lang, 'docs.empty')}
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
@@ -614,7 +609,7 @@ export default function ProductDossierView({
                       }}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 hover:border-blue-700 hover:text-blue-700 rounded-lg text-xs font-semibold text-slate-800 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
                     >
-                      <span>{lang === 'ko' ? '원문 열기' : 'Open Source'}</span>
+                      <span>{msg(lang, 'docs.open')}</span>
                       <ExternalLink size={13} />
                     </a>
                   </div>
@@ -644,7 +639,7 @@ export default function ProductDossierView({
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Send size={13} />
-                <span>{asking ? (lang === 'ko' ? '근거 대조 중...' : 'Checking sources...') : t.askAiSubmit}</span>
+                <span>{asking ? msg(lang, 'dossier.checkingSources') : t.askAiSubmit}</span>
               </button>
             </form>
 
@@ -663,12 +658,8 @@ export default function ProductDossierView({
                     }`}
                   >
                     {qaResult.isGroundedInSources
-                      ? lang === 'ko'
-                        ? '등록된 출처 문서 근거 확인됨'
-                        : 'Grounded in Verified Dossier Sources'
-                      : lang === 'ko'
-                      ? '등록 자료 외 추가 확인 필요 (원문 매뉴얼 참조 권장)'
-                      : 'Insufficient Evidence in Dossier — Check Official Manual'}
+                      ? msg(lang, 'dossier.groundedYes')
+                      : msg(lang, 'dossier.groundedNo')}
                   </span>
                 </div>
 
@@ -685,7 +676,7 @@ export default function ProductDossierView({
                 {qaResult.citedSources.length > 0 && (
                   <div className="space-y-2 pt-2 border-t border-slate-200">
                     <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                      {lang === 'ko' ? '인용된 근거 항목' : 'Cited Evidence'}
+                      {msg(lang, 'dossier.citedEvidence')}
                     </div>
                     <div className="space-y-1.5">
                       {qaResult.citedSources.map((cite, idx) => (
@@ -722,14 +713,10 @@ export default function ProductDossierView({
 
             {productReports.length === 0 ? (
               <div className="px-6 py-5 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <span>
-                  {lang === 'ko'
-                    ? '접수된 미해결 오류 제보가 없습니다. 오타, 깨진 매뉴얼 링크 또는 모델 불일치를 발견하면 제보해 주세요.'
-                    : 'No open error reports. Help keep this dossier accurate by reporting broken links or spec discrepancies.'}
-                </span>
+                <span>{msg(lang, 'dossier.noReports')}</span>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="text-slate-600 font-medium">
-                    {lang === 'ko' ? '이 정보가 도움이 되었나요?' : 'Was this helpful?'}
+                    {msg(lang, 'dossier.helpful')}
                   </span>
                   <button
                     type="button"
@@ -801,11 +788,11 @@ export default function ProductDossierView({
 
             <dl className="divide-y divide-slate-100 text-xs">
               <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-slate-500">{lang === 'ko' ? '자료 출처' : 'Primary Source'}</dt>
+                <dt className="text-slate-500">{msg(lang, 'dossier.primarySource')}</dt>
                 <dd className="font-medium text-slate-900 text-right">{product.sourceName}</dd>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-slate-500">{lang === 'ko' ? '최종 확인일' : 'Last Verified'}</dt>
+                <dt className="text-slate-500">{msg(lang, 'dossier.lastVerified')}</dt>
                 <dd className="font-mono text-slate-900 tabular-nums">{product.lastVerifiedDate}</dd>
               </div>
               {product.gtin && (
@@ -815,15 +802,15 @@ export default function ProductDossierView({
                 </div>
               )}
               <div className="py-2.5 flex justify-between gap-4">
-                <dt className="text-slate-500">{lang === 'ko' ? '기여자 / 등록' : 'Contributor'}</dt>
+                <dt className="text-slate-500">{msg(lang, 'dossier.contributor')}</dt>
                 <dd className="font-medium text-slate-800 text-right">{product.contributorName}</dd>
               </div>
               <div className="py-2.5 space-y-1">
-                <dt className="text-slate-500">{lang === 'ko' ? '저작권·이용허락 기준' : 'License & Scope'}</dt>
+                <dt className="text-slate-500">{msg(lang, 'dossier.licenseScope')}</dt>
                 <dd className="text-slate-700 leading-relaxed">{product.licenseNote}</dd>
               </div>
               <div className="py-2.5 space-y-1">
-                <dt className="text-slate-500">{lang === 'ko' ? '공개 범위' : 'Open licence'}</dt>
+                <dt className="text-slate-500">{msg(lang, 'dossier.openLicence')}</dt>
                 <dd className="text-slate-700 leading-relaxed">
                   {lang === 'ko'
                     ? '서지 메타데이터·요약·번역 초안: '
@@ -837,25 +824,23 @@ export default function ProductDossierView({
                     {LICENCE_NAME}
                   </a>
                   {' · '}
-                  {lang === 'ko'
-                    ? '공식 매뉴얼 원문의 권리는 각 제조사에 있습니다.'
-                    : 'original manuals remain with their manufacturers.'}
+                  {LICENCE_SCOPE[lang]}
                 </dd>
               </div>
             </dl>
 
             <a
-              href={lang === 'ko' ? '/rights' : '/en/rights'}
+              href={`${LANGUAGE_META[lang].prefix}/rights`}
               className="block text-[11px] text-slate-500 hover:text-blue-700 underline"
             >
-              {lang === 'ko' ? '저작권·정정·권리침해 신고 절차 보기' : 'Copyright, corrections & takedown process'}
+              {msg(lang, 'dossier.rightsLink')}
             </a>
 
             {/* Certifications (Strictly shown only when certifying body & certificate # exist) */}
             {product.certifications && product.certifications.length > 0 && (
               <div className="pt-3 border-t border-slate-200 space-y-2">
                 <div className="text-xs font-semibold text-slate-700">
-                  {lang === 'ko' ? '확인된 인증 정보' : 'Verified Certifications'}
+                  {msg(lang, 'dossier.certifications')}
                 </div>
                 {product.certifications.map((cert, i) => (
                   <a
@@ -899,7 +884,7 @@ export default function ProductDossierView({
             {product.partNumbers.length > 0 && (
               <div className="space-y-1.5">
                 <div className="text-xs font-medium text-slate-500">
-                  {lang === 'ko' ? '파생·지역별 부품번호' : 'Alternate & Regional Part Numbers'}
+                  {msg(lang, 'dossier.partNumbers')}
                 </div>
                 <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs font-mono text-slate-800">
                   {product.partNumbers.map((pn, i) => (
@@ -914,12 +899,12 @@ export default function ProductDossierView({
 
             <div className="space-y-2 pt-2 border-t border-slate-100">
               <div className="text-xs font-medium text-slate-500">
-                {lang === 'ko' ? '연결된 호환·비교 모델' : 'Linked Variants & Compatible Units'}
+                {msg(lang, 'dossier.related')}
               </div>
 
               {relatedEntries.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  {lang === 'ko' ? '연결된 파생 모델이 아직 없습니다.' : 'No linked models recorded yet.'}
+                  {msg(lang, 'dossier.noRelated')}
                 </p>
               ) : (
                 <div className="space-y-2">

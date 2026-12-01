@@ -12,7 +12,8 @@ export const PRODUCT_VISUALS = {
   flukeMultimeter: '/media/product-fluke-multimeter.jpg',
   makitaDrill: '/media/product-makita-drill.jpg',
   skfBearing: '/media/product-skf-bearing.jpg',
-  brandLogo: '/media/brand-emblem.jpg',
+  /** Transparent emblem cut from the designer's logo plate (see scripts/brand). */
+  brandLogo: '/media/brand-emblem.png',
 } as const;
 
 export const IMAGE_DISCLOSURE_KO =

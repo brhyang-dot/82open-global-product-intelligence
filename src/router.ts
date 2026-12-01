@@ -3,21 +3,21 @@
  *
  * The app used to live entirely behind `?view=` / `?product=` query strings,
  * which meant every product shared one URL for search engines. Every view now
- * has a crawlable path, while the old query form keeps working so no shared or
- * indexed link breaks.
+ * has a crawlable path, and each of the six interface languages has its own
+ * prefix so a translation is a real address rather than a cookie:
  *
- *   /                     Korean catalog (default language)
- *   /p/:id                Korean product dossier  (canonical)
- *   /ko/p/:id             Korean product dossier  (accepted alias)
- *   /en/p/:id             English product dossier (canonical for English)
- *   /en                   English catalog
- *   /submit /compare /methodology /knowledge
- *   /privacy /terms /rights /admin
+ *   /                     Korean catalog (default)
+ *   /p/:id                Korean product dossier
+ *   /ko/p/:id             Korean alias
+ *   /en  /ja  /zh  /es  /de                     catalog in that language
+ *   /en/p/:id  /ja/p/:id  /zh/p/:id  ...        product dossier in that language
+ *   /:lang/submit|compare|methodology|...       static views per language
  *   /01/:gtin             GS1 Digital Link entry, redirected to the dossier
- *   /?product=:id&lang=en  legacy form, still parsed
+ *   /?product=:id&lang=en legacy form, still parsed
  */
 import type { AppView, UILanguage } from './types';
 import { SITE_ORIGIN } from './data/siteConfig';
+import { DEFAULT_LANGUAGE, LANGUAGE_META, langPrefix, UI_LANGUAGES } from './i18n/languages';
 
 export interface RouteState {
   lang: UILanguage;
@@ -39,6 +39,15 @@ const VIEW_SEGMENTS: Record<string, AppView> = {
 
 export const CATALOG_PATH_SEGMENTS = Object.keys(VIEW_SEGMENTS);
 
+const PREFIXED_LANGUAGES = UI_LANGUAGES.filter((lang) => lang !== DEFAULT_LANGUAGE) as UILanguage[];
+const ACCEPTED_PREFIXES = [...PREFIXED_LANGUAGES, DEFAULT_LANGUAGE] as string[];
+
+export function normalizeLanguage(value: string | null | undefined): UILanguage | null {
+  if (!value) return null;
+  const lower = value.toLowerCase().split('-')[0];
+  return (UI_LANGUAGES as string[]).includes(lower) ? (lower as UILanguage) : null;
+}
+
 function safeDecode(value: string): string {
   try {
     return decodeURIComponent(value);
@@ -50,8 +59,8 @@ function safeDecode(value: string): string {
 /** Parse a location into the app's route state. Pure: pass pathname + search. */
 export function parseRoute(pathname: string, search: string): RouteState {
   const params = new URLSearchParams(search || '');
-  const langParam = params.get('lang');
-  let lang: UILanguage = langParam === 'en' ? 'en' : 'ko';
+  const langParam = normalizeLanguage(params.get('lang'));
+  let lang: UILanguage = langParam || DEFAULT_LANGUAGE;
 
   const segments = (pathname || '/')
     .split('/')
@@ -59,12 +68,12 @@ export function parseRoute(pathname: string, search: string): RouteState {
     .map(safeDecode);
 
   let rest = segments;
-  if (rest[0] === 'ko' || rest[0] === 'en') {
-    lang = rest[0];
+  if (rest[0] && ACCEPTED_PREFIXES.includes(rest[0])) {
+    lang = rest[0] as UILanguage;
     rest = rest.slice(1);
   }
-  // An explicit ?lang= wins over the path prefix (share links rely on this).
-  if (langParam === 'en' || langParam === 'ko') lang = langParam;
+  // An explicit ?lang= wins over the path prefix (old share links rely on this).
+  if (langParam) lang = langParam;
 
   const q = params.get('q') || '';
 
@@ -101,21 +110,18 @@ export function parseRoute(pathname: string, search: string): RouteState {
   return { lang, view: 'notfound', productId: null, q };
 }
 
-function langPrefix(lang: UILanguage): string {
-  return lang === 'en' ? '/en' : '';
-}
-
-export function productPath(id: string, lang: UILanguage = 'ko'): string {
+/** `/p/:id`, `/en/p/:id`, `/ja/p/:id`, ... */
+export function productPath(id: string, lang: UILanguage = DEFAULT_LANGUAGE): string {
   return `${langPrefix(lang)}/p/${encodeURIComponent(id)}`;
 }
 
-export function viewPath(view: AppView, lang: UILanguage = 'ko'): string {
-  if (view === 'catalog') return langPrefix(lang) || '/';
-  if (view === 'notfound') return langPrefix(lang) || '/';
-  return `${langPrefix(lang)}/${view}`;
+export function viewPath(view: AppView, lang: UILanguage = DEFAULT_LANGUAGE): string {
+  const prefix = langPrefix(lang);
+  if (view === 'catalog' || view === 'notfound') return prefix || '/';
+  return `${prefix}/${view}`;
 }
 
-export function searchPath(q: string, lang: UILanguage = 'ko'): string {
+export function searchPath(q: string, lang: UILanguage = DEFAULT_LANGUAGE): string {
   const base = langPrefix(lang) || '/';
   const trimmed = q.trim();
   return trimmed ? `${base}?q=${encodeURIComponent(trimmed)}` : base;
@@ -129,8 +135,8 @@ export function routePath(state: RouteState): string {
 }
 
 /** Canonical, shareable product URL on the public domain (never the run.app host). */
-export function productShareUrl(id: string, lang: UILanguage = 'ko'): string {
-  return `${SITE_ORIGIN}/p/${encodeURIComponent(id)}?lang=${lang}`;
+export function productShareUrl(id: string, lang: UILanguage = DEFAULT_LANGUAGE): string {
+  return `${SITE_ORIGIN}${productPath(id, lang)}`;
 }
 
 export function gs1Path(gtin: string): string {
@@ -139,7 +145,7 @@ export function gs1Path(gtin: string): string {
 
 /** Absolute canonical URL for a route, matching what the server renders. */
 export function canonicalUrl(state: RouteState): string {
-  if (state.productId) return `${SITE_ORIGIN}${productPath(state.productId, state.lang)}`;
-  if (state.view === 'catalog') return `${SITE_ORIGIN}${langPrefix(state.lang) || '/'}`;
-  return `${SITE_ORIGIN}${viewPath(state.view, state.lang)}`;
+  return `${SITE_ORIGIN}${routePath(state)}`;
 }
+
+export { LANGUAGE_META };

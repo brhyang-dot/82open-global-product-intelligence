@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import type { AppView, UILanguage } from '../types';
-import { UI_COPY } from '../i18n/translations';
+import { UI_COPY, msg } from '../i18n/translations';
 import { PRODUCT_VISUALS } from '../data/productAssets';
 import { viewPath } from '../router';
+import LanguageSwitcher from './LanguageSwitcher';
 
 export type { AppView };
 
@@ -40,7 +41,7 @@ export default function TopBar({
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Single-element brand wordmark with emblem */}
+        {/* Zone 1: emblem + single-element wordmark */}
         <a
           href={viewPath('catalog', lang)}
           onClick={(e) => {
@@ -53,8 +54,9 @@ export default function TopBar({
           <img
             src={PRODUCT_VISUALS.brandLogo}
             alt=""
-            referrerPolicy="no-referrer"
-            className="w-7 h-7 rounded-md object-cover border border-slate-200 shrink-0"
+            width={30}
+            height={30}
+            className="w-[30px] h-[30px] rounded-md object-contain shrink-0"
           />
           <span>82SHOPS</span>
         </a>
@@ -83,30 +85,9 @@ export default function TopBar({
           })}
         </nav>
 
-        {/* Zone 3: language switch + 1 primary action */}
+        {/* Zone 3: language selector + 1 primary action */}
         <div className="flex items-center gap-3 shrink-0">
-          <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => onLanguageChange('ko')}
-              aria-label="한국어로 보기"
-              className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
-                lang === 'ko' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              KO
-            </button>
-            <button
-              type="button"
-              onClick={() => onLanguageChange('en')}
-              aria-label="View in English"
-              className={`px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
-                lang === 'en' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              EN
-            </button>
-          </div>
+          <LanguageSwitcher lang={lang} onChange={onLanguageChange} />
 
           <a
             href={viewPath('submit', lang)}
@@ -123,7 +104,8 @@ export default function TopBar({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Toggle navigation menu"
+            aria-label={msg(lang, 'nav.menu')}
+            aria-expanded={mobileMenuOpen}
             className="md:hidden p-2 text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
           >
             {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
@@ -152,8 +134,9 @@ export default function TopBar({
               {item.label}
             </a>
           ))}
-          <div className="flex items-center gap-2 px-3 pt-2 text-[11px] text-slate-500">
-            <span>{lang === 'ko' ? '무료 · 광고 없음 · 회원가입 불필요' : 'Free · No ads · No account'}</span>
+          <div className="flex items-center justify-between gap-2 px-3 pt-2">
+            <span className="text-[11px] text-slate-500">{msg(lang, 'nav.freeNotice')}</span>
+            <LanguageSwitcher lang={lang} onChange={onLanguageChange} variant="compact" />
           </div>
         </div>
       )}

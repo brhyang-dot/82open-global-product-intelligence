@@ -6,10 +6,10 @@ import {
   LICENCE_SCOPE_EN,
   LICENCE_SCOPE_KO,
   LICENCE_URL,
-  OPERATING_PRINCIPLES_EN,
-  OPERATING_PRINCIPLES_KO,
+  OPERATING_PRINCIPLES,
   SITE_NAME,
 } from '../data/siteConfig';
+import { msg } from '../i18n/translations';
 
 export type LegalKind = 'privacy' | 'terms' | 'rights';
 
@@ -328,19 +328,66 @@ const RIGHTS_EN: Section[] = [
   },
 ];
 
-const TITLES: Record<LegalKind, { ko: string; en: string; icon: 'doc' | 'shield' | 'mail' }> = {
-  privacy: { ko: '개인정보 처리방침', en: 'Privacy Policy', icon: 'shield' },
-  terms: { ko: '이용약관', en: 'Terms of Use', icon: 'doc' },
-  rights: { ko: '저작권·정정·권리침해 신고', en: 'Copyright, Corrections & Takedown', icon: 'mail' },
+const TITLES: Record<
+  LegalKind,
+  Record<UILanguage, string> & { icon: 'doc' | 'shield' | 'mail' }
+> = {
+  privacy: {
+    ko: '개인정보 처리방침',
+    en: 'Privacy Policy',
+    ja: 'プライバシーポリシー',
+    zh: '隐私政策',
+    es: 'Política de privacidad',
+    de: 'Datenschutzerklärung',
+    icon: 'shield',
+  },
+  terms: {
+    ko: '이용약관',
+    en: 'Terms of Use',
+    ja: '利用規約',
+    zh: '使用条款',
+    es: 'Condiciones de uso',
+    de: 'Nutzungsbedingungen',
+    icon: 'doc',
+  },
+  rights: {
+    ko: '저작권·정정·권리침해 신고',
+    en: 'Copyright, Corrections & Takedown',
+    ja: '著作権・訂正・権利侵害の申告',
+    zh: '版权、更正与侵权申告',
+    es: 'Derechos, correcciones y retirada',
+    de: 'Urheberrecht, Korrekturen und Takedown',
+    icon: 'mail',
+  },
 };
+
+/**
+ * The Korean and English texts are the versions that were reviewed and can be
+ * relied on, so they stay the body for every language. A Japanese, Chinese,
+ * Spanish or German reader gets fully localised chrome plus an explicit notice
+ * that the English text below is the reference - rather than a machine
+ * translated contract that no one has checked.
+ */
+const AUTHORITATIVE_LANGUAGES: UILanguage[] = ['ko', 'en'];
 
 export default function LegalView({ kind, lang, onBack, onNavigate }: LegalViewProps) {
   const ko = lang === 'ko';
+  const bodyLang: UILanguage = AUTHORITATIVE_LANGUAGES.includes(lang) ? lang : 'en';
   const sections =
-    kind === 'privacy' ? (ko ? PRIVACY_KO : PRIVACY_EN) : kind === 'terms' ? (ko ? TERMS_KO : TERMS_EN) : ko ? RIGHTS_KO : RIGHTS_EN;
-  const title = TITLES[kind][ko ? 'ko' : 'en'];
+    kind === 'privacy'
+      ? bodyLang === 'ko'
+        ? PRIVACY_KO
+        : PRIVACY_EN
+      : kind === 'terms'
+      ? bodyLang === 'ko'
+        ? TERMS_KO
+        : TERMS_EN
+      : bodyLang === 'ko'
+      ? RIGHTS_KO
+      : RIGHTS_EN;
+  const title = TITLES[kind][lang];
   const Icon = TITLES[kind].icon === 'shield' ? ShieldCheck : TITLES[kind].icon === 'mail' ? Mail : FileText;
-  const principles = ko ? OPERATING_PRINCIPLES_KO : OPERATING_PRINCIPLES_EN;
+  const principles = OPERATING_PRINCIPLES[lang];
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
@@ -351,17 +398,17 @@ export default function LegalView({ kind, lang, onBack, onNavigate }: LegalViewP
           className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-blue-700 cursor-pointer"
         >
           <ArrowLeft size={14} />
-          {ko ? '제품 도감으로' : 'Back to catalog'}
+          {msg(lang, 'legal.back')}
         </button>
         <span className="text-[11px] text-slate-400 font-mono tabular-nums">
-          {ko ? '최종 개정' : 'Last updated'} {UPDATED}
+          {msg(lang, 'legal.updated')} {UPDATED}
         </span>
       </div>
 
       <header className="space-y-3">
         <div className="inline-flex items-center gap-2 text-blue-700 text-xs font-semibold tracking-wide">
           <Icon size={15} />
-          {ko ? '공익 운영 · 무료 · 광고 없음' : 'Public interest · Free · No ads'}
+          {msg(lang, 'legal.badge')}
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
         <p className="text-sm text-slate-600 leading-relaxed">
@@ -371,8 +418,14 @@ export default function LegalView({ kind, lang, onBack, onNavigate }: LegalViewP
         </p>
       </header>
 
+      {!AUTHORITATIVE_LANGUAGES.includes(lang) && (
+        <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 leading-relaxed">
+          {msg(lang, 'legal.authoritativeNotice')}
+        </p>
+      )}
+
       <section className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-        <h2 className="text-sm font-semibold text-slate-900 mb-2">{ko ? '운영 원칙' : 'Operating principles'}</h2>
+        <h2 className="text-sm font-semibold text-slate-900 mb-2">{msg(lang, 'legal.principles')}</h2>
         <ul className="space-y-1.5 text-xs text-slate-600 leading-relaxed list-disc pl-4">
           {principles.map((p) => (
             <li key={p}>{p}</li>
@@ -406,13 +459,13 @@ export default function LegalView({ kind, lang, onBack, onNavigate }: LegalViewP
           {CONTACT_EMAIL}
         </a>
         <button type="button" onClick={() => onNavigate('privacy')} className="hover:text-blue-700 cursor-pointer">
-          {ko ? '개인정보 처리방침' : 'Privacy'}
+          {msg(lang, 'legal.privacy')}
         </button>
         <button type="button" onClick={() => onNavigate('terms')} className="hover:text-blue-700 cursor-pointer">
-          {ko ? '이용약관' : 'Terms'}
+          {msg(lang, 'legal.terms')}
         </button>
         <button type="button" onClick={() => onNavigate('rights')} className="hover:text-blue-700 cursor-pointer">
-          {ko ? '권리·정정' : 'Rights'}
+          {msg(lang, 'legal.rights')}
         </button>
         <a href={LICENCE_URL} target="_blank" rel="noopener noreferrer" className="font-mono hover:text-blue-700">
           {LICENCE_NAME}

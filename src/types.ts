@@ -1,4 +1,12 @@
-export type UILanguage = 'ko' | 'en';
+/**
+ * Interface languages. Korean is the default and lives at `/`; every other
+ * language lives under its own path prefix (`/en`, `/ja`, `/zh`, `/es`, `/de`).
+ * `ja|zh|es|de` bodies are AI translation drafts cached per product.
+ */
+export type UILanguage = 'ko' | 'en' | 'ja' | 'zh' | 'es' | 'de';
+
+/** Languages whose dossier text is produced by the AI translation layer. */
+export type AiTranslationLanguage = 'ja' | 'zh' | 'es' | 'de';
 
 /** Top-level destinations. Each maps to a real, crawlable path (see src/router.ts). */
 export type AppView =
