@@ -1329,6 +1329,14 @@ export const MESSAGES: Record<string, Partial<Record<UILanguage, string>>> = {
     es: 'Importar una fuente oficial',
     de: 'Offizielle Quelle selbst importieren',
   },
+  'lookup.badge': {
+    ko: 'AI 초안 · 미검토',
+    en: 'AI draft · unreviewed',
+    ja: 'AI草案・未レビュー',
+    zh: 'AI 草案 · 未审核',
+    es: 'Borrador de IA · sin revisar',
+    de: 'KI-Entwurf · ungeprüft',
+  },
   'lookup.noOfficialSource': {
     ko: '공식 출처 URL을 확인하지 못해 도감에 등록할 수 없습니다. 사양은 참고용으로만 보여 드리며, 공식 자료를 직접 등록하시면 도감에 남길 수 있습니다.',
     en: 'No official source URL could be confirmed, so this cannot be added to the catalog. The specification stays for reference; import the official document yourself to publish it.',

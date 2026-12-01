@@ -247,7 +247,7 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
               <span>{msg(lang, 'lookup.previewTitle')}</span>
             </div>
             <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5">
-              AI · {msg(lang, 'dossier.unreviewed')}
+              {msg(lang, 'lookup.badge')}
             </span>
           </div>
 

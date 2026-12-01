@@ -268,8 +268,12 @@ export function speakText(
       finished += 1;
       if (!failed && finished === chunks.length) handlers.onEnd();
     };
-    utterance.onerror = () => {
-      // A cancel() fired by the visitor is not a failure worth reporting.
+    utterance.onerror = (event) => {
+      // stopSpeaking() (the visitor's Stop, a page change, a language switch)
+      // ends the utterance with "canceled"/"interrupted": that is the feature
+      // working, not a browser without speech, so it must not raise a notice.
+      const reason = (event as SpeechSynthesisErrorEvent).error;
+      if (reason === 'canceled' || reason === 'interrupted') return;
       if (failed) return;
       failed = true;
       handlers.onError();
