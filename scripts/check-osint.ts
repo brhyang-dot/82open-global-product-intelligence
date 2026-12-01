@@ -140,6 +140,22 @@ check('draftIsRegisterable needs an official URL and at least three specs', () =
   assert.equal(draftIsRegisterable({ ...draft!, officialPageUrl: '' }), false);
 });
 
+check('a unit already written into the value is not repeated', () => {
+  const draft = normalizeLookupDraft({
+    ...goodRaw,
+    specs: [
+      { labelEn: 'Wheel diameter', labelKo: '연삭 휠 직경', value: '5" (125 mm)', unit: 'mm', sourceRef: 'makita.ca' },
+      { labelEn: 'No load speed', labelKo: '무부하 회전수', value: '8,500', unit: 'RPM', sourceRef: 'makita.ca' },
+      { labelEn: 'Voltage', labelKo: '전압', value: '18', unit: 'V', sourceRef: 'makita.ca' },
+    ],
+  });
+  assert.ok(draft);
+  const [wheel, speed, voltage] = draft!.specs;
+  assert.equal(wheel.unit, '', 'mm is already inside the value');
+  assert.equal(speed.unit, 'RPM', 'a bare number keeps its unit');
+  assert.equal(voltage.unit, 'V');
+});
+
 check('dossierIdFor yields a readable, non-seed id', () => {
   const draft = normalizeLookupDraft(goodRaw);
   assert.ok(draft);

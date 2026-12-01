@@ -133,11 +133,16 @@ export function normalizeLookupDraft(raw: unknown): OsintLookupDraft | null {
     const labelEn = cleanText(row.labelEn, 90);
     const labelKo = cleanText(row.labelKo, 90) || labelEn;
     if (!value || !labelEn) continue;
+    // Models sometimes put the unit inside the value ("5\" (125 mm)") and also
+    // in `unit`; the table appends the unit, so keep it only when the value does
+    // not already express it. "8,500 RPM" as value + "RPM" would read twice.
+    const rawUnit = cleanText(row.unit, 40);
+    const unit = rawUnit && !value.toLowerCase().includes(rawUnit.toLowerCase()) ? rawUnit : '';
     specs.push({
       labelEn,
       labelKo,
       value,
-      unit: cleanText(row.unit, 40),
+      unit,
       sourceRef: cleanText(row.sourceRef, 140),
     });
   }
