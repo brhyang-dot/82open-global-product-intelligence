@@ -581,8 +581,20 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  /**
+   * A language change is a real navigation, not a state tweak: the page has to
+   * be fetched in the new language so the <html lang>, title, canonical and
+   * hreflang the server rendered match what the reader now sees.
+   */
   const handleLanguageChange = (nextLang: UILanguage) => {
-    go({ lang: nextLang, view: activeView, productId: selectedProductId, q: searchQuery }, 'replace');
+    if (nextLang === lang || typeof window === 'undefined') return;
+    const target = routePath({
+      lang: nextLang,
+      view: activeView,
+      productId: selectedProductId,
+      q: searchQuery,
+    });
+    window.location.assign(target);
   };
 
   const hasActiveFilters =
