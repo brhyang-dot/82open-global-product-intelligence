@@ -220,8 +220,69 @@ export async function resolveCatalog(): Promise<ProductDossier[]> {
   return Array.from(merged.values());
 }
 
-async function getMetadataToken(): Promise<string | null> {
+/**
+ * True when a document with this id already exists (seeds included).
+ *
+ * Uses the runtime service-account token because the same call has to see
+ * reserved seed documents; without a token the caller is told "unknown" and the
+ * registration path falls back to a random-suffixed id.
+ */
+export async function productIdExists(id: string): Promise<boolean | null> {
+  const token = await getMetadataToken();
+  if (!token) return null;
   try {
+    const existing = await fetchJson(`${REST_ROOT}/products/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (existing.status === 200) return true;
+    if (existing.status === 404) return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Publish one community dossier (an AI OSINT draft the visitor confirmed).
+ *
+ * This is the only server-side write path that accepts visitor-initiated
+ * content, so it writes with the Cloud Run service account: Firestore rules
+ * keep anonymous clients out of `products` creation entirely, and the express
+ * route validates and signs the draft before this function is reached.
+ *
+ * Never overwrites: a create on an existing id returns 409 and the caller picks
+ * another id, so a seed dossier or another contributor's record cannot be
+ * replaced through this path.
+ */
+export async function createCommunityProduct(
+  id: string,
+  fields: Record<string, unknown>
+): Promise<{ ok: true; id: string } | { ok: false; reason: 'conflict' | 'unavailable' | 'failed'; status: number }> {
+  const token = await getMetadataToken();
+  if (!token) return { ok: false, reason: 'unavailable', status: 503 };
+  try {
+    const created = await fetchJson(
+      `${REST_ROOT}/products?documentId=${encodeURIComponent(id)}`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: encodeFields(fields) }),
+      }
+    );
+    if (created.status === 200 || created.status === 201) {
+      listCache = null;
+      return { ok: true, id };
+    }
+    if (created.status === 409) return { ok: false, reason: 'conflict', status: 409 };
+    console.warn(`[community] create failed for ${id}: HTTP ${created.status}`);
+    return { ok: false, reason: 'failed', status: created.status };
+  } catch (error) {
+    console.warn(`[community] ${id}: ${(error as Error).message}`);
+    return { ok: false, reason: 'failed', status: 502 };
+  }
+}
+
+async function getMetadataToken(): Promise<string | null> {  try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2_000);
     const res = await fetch(

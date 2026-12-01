@@ -31,6 +31,7 @@ import { safeExternalHref } from '../utils/urlSafety';
 import { productPath, searchPath } from '../router';
 import { LICENCE_SCOPE } from '../data/siteConfig';
 import ProductSchematicVisual from './ProductSchematicVisual';
+import SummaryListenButton from './SummaryListenButton';
 import QrShareModal from './QrShareModal';
 import ReportErrorModal from './ReportErrorModal';
 import OwnershipClaimModal from './OwnershipClaimModal';
@@ -115,6 +116,9 @@ export default function ProductDossierView({
   // Helpfulness feedback (Section 10A)
   const [helpfulVote, setHelpfulVote] = useState<'yes' | 'no' | null>(null);
 
+  // Read-aloud (browser speech synthesis) note when the engine refuses
+  const [ttsNotice, setTtsNotice] = useState(false);
+
   // On-Demand Multilingual Translation Preview (Section 6)
   const [previewLang, setPreviewLang] = useState<'default' | AiTranslationLanguage>('default');
   const [liveTranslation, setLiveTranslation] = useState<LiveTranslation | null>(null);
@@ -136,6 +140,7 @@ export default function ProductDossierView({
     setQaResult(null);
     setQaError(null);
     setHelpfulVote(null);
+    setTtsNotice(false);
 
     document.dispatchEvent(
       new CustomEvent('osint-event', {
@@ -263,6 +268,22 @@ export default function ProductDossierView({
   const specLabel = (spec: { labelEn: string; labelKo: string }, idx: number) =>
     activeTranslation?.translatedSpecLabels?.[idx] ||
     (lang === 'ko' ? spec.labelKo : spec.labelEn);
+
+  // What the read-aloud button speaks: the same name, summary and leading
+  // specifications already on screen, in the language the reader chose.
+  const listenText = [
+    displayName,
+    displaySummary,
+    ...product.specs
+      .slice(0, 4)
+      .map((spec, idx) => {
+        const label = specLabel(spec, idx);
+        return label && spec.value ? `${label} ${spec.value}${spec.unit ? ` ${spec.unit}` : ''}` : '';
+      })
+      .filter(Boolean),
+  ]
+    .filter(Boolean)
+    .join('. ');
 
   const productReports = reports.filter((r) => r.productId === product.id);
   // Every recorded relation is reachable: a known dossier links to its own
@@ -393,6 +414,20 @@ export default function ProductDossierView({
                 ) : (
                   <p className="text-sm text-slate-700 leading-relaxed">{displaySummary}</p>
                 )}
+
+                {/* Read the summary aloud in the language on screen */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <SummaryListenButton
+                    lang={lang}
+                    text={listenText}
+                    onUnsupported={() => setTtsNotice(true)}
+                  />
+                  {ttsNotice && (
+                    <span className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+                      {msg(lang, 'tts.unsupported')}
+                    </span>
+                  )}
+                </div>
 
                 {translateError && (
                   <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">

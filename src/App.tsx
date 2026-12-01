@@ -58,6 +58,8 @@ import {
 } from './types';
 import TopBar from './components/TopBar';
 import LanguageSwitcher from './components/LanguageSwitcher';
+import VoiceSearchButton from './components/VoiceSearchButton';
+import MissingModelLookup from './components/MissingModelLookup';
 import ProductCard from './components/ProductCard';
 import ProductDossierView from './components/ProductDossierView';
 import SourceImportView from './components/SourceImportView';
@@ -67,12 +69,32 @@ import KnowledgeView, { KnowledgeSection } from './components/KnowledgeView';
 import LegalView, { type LegalKind } from './components/LegalView';
 import AdminReviewView from './components/AdminReviewView';
 import type { AppView } from './types';
+import type { VoiceErrorCode } from './speech/browserSpeech';
 
 const EMPTY_ROUTE: RouteState = { lang: 'ko', view: 'catalog', productId: null, q: '' };
 
 function currentRoute(): RouteState {
   if (typeof window === 'undefined') return EMPTY_ROUTE;
   return parseRoute(window.location.pathname, window.location.search);
+}
+
+/** Identifier/name/brand/GTIN/error-code match used by the catalog search. */
+function productMatchesQuery(product: ProductDossier, q: string): boolean {
+  const haystack = [
+    product.name,
+    product.nameKo,
+    product.manufacturer,
+    product.brand,
+    product.modelNumber,
+    product.gtin || '',
+    ...product.partNumbers,
+    product.summaryEn,
+    product.summaryKo,
+    ...(product.errorCodes || []).flatMap((ec) => [ec.code, ec.meaningEn, ec.meaningKo]),
+  ]
+    .join(' ')
+    .toLowerCase();
+  return haystack.includes(q);
 }
 
 export default function App() {
@@ -89,6 +111,7 @@ export default function App() {
   const [savedOnly, setSavedOnly] = useState<boolean>(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [knowledgeTopic, setKnowledgeTopic] = useState<KnowledgeSection>('all');
+  const [voiceListening, setVoiceListening] = useState(false);
 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -294,23 +317,8 @@ export default function App() {
       if (selectedStatus !== 'all' && p.infoStatus !== selectedStatus) return false;
       if (manualOnly && p.documents.length === 0) return false;
       if (savedOnly && !savedProductIds.includes(p.id)) return false;
-
       if (!q) return true;
-      const haystack = [
-        p.name,
-        p.nameKo,
-        p.manufacturer,
-        p.brand,
-        p.modelNumber,
-        p.gtin || '',
-        ...p.partNumbers,
-        p.summaryEn,
-        p.summaryKo,
-        ...(p.errorCodes || []).flatMap((ec) => [ec.code, ec.meaningEn, ec.meaningKo]),
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(q);
+      return productMatchesQuery(p, q);
     });
   }, [
     allProducts,
@@ -321,6 +329,20 @@ export default function App() {
     savedOnly,
     savedProductIds,
   ]);
+
+  /**
+   * Does this identifier exist in the catalog at all, ignoring the filters?
+   *
+   * It decides what an empty result means: a model that is only hidden by a
+   * filter must send the reader to the filters, while a model nobody has
+   * recorded yet is offered the official-source lookup. Without this, a filter
+   * would look like a missing dossier and invite a duplicate entry.
+   */
+  const queryExistsInCatalog = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return false;
+    return allProducts.some((p) => productMatchesQuery(p, q));
+  }, [allProducts, searchQuery]);
 
   const comparedProducts = useMemo(
     () =>
@@ -556,6 +578,37 @@ export default function App() {
     }
   };
 
+  /** A spoken search runs the search immediately with what the visitor said. */
+  const handleVoiceFinal = (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setSearchDraft(trimmed);
+    setSearchQuery(trimmed);
+    document.dispatchEvent(
+      new CustomEvent('osint-event', {
+        detail: { name: 'product_searched', params: { query: trimmed, source: 'voice' } },
+      })
+    );
+  };
+
+  const handleVoiceError = (code: VoiceErrorCode) => {
+    const key =
+      code === 'unsupported'
+        ? 'speech.unsupported'
+        : code === 'denied'
+        ? 'speech.denied'
+        : code === 'no-speech'
+        ? 'speech.noSpeech'
+        : code === 'network'
+        ? 'speech.network'
+        : code === 'language'
+        ? 'speech.language'
+        : code === 'busy'
+        ? null
+        : 'speech.failed';
+    if (key) showToast(msg(lang, key));
+  };
+
   const resetAllFilters = () => {
     setSearchQuery('');
     setSearchDraft('');
@@ -788,7 +841,24 @@ export default function App() {
                         >
                           {t.searchButton}
                         </button>
+                        <VoiceSearchButton
+                          lang={lang}
+                          onInterim={(text) => setSearchDraft(text)}
+                          onFinal={handleVoiceFinal}
+                          onError={handleVoiceError}
+                          onListeningChange={setVoiceListening}
+                        />
                       </form>
+
+                      {voiceListening && (
+                        <div className="flex items-center gap-2 text-xs text-red-700" aria-live="polite">
+                          <span className="relative flex w-2 h-2">
+                            <span className="absolute inline-flex w-full h-full rounded-full bg-red-400 animate-ping" />
+                            <span className="relative inline-flex w-2 h-2 rounded-full bg-red-500" />
+                          </span>
+                          <span>{msg(lang, 'speech.listening')}</span>
+                        </div>
+                      )}
 
                       {/* Quiet quick-jump model examples (plain links, zero pill badges) */}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
@@ -962,28 +1032,39 @@ export default function App() {
             {/* Product Grid or Clean Empty State */}
             <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
               {filteredProducts.length === 0 ? (
-                <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-4">
-                  <div className="space-y-1.5 max-w-md mx-auto">
-                    <h2 className="text-base font-bold text-slate-900">{t.noResultsTitle}</h2>
-                    <p className="text-sm text-slate-500 leading-relaxed">{t.noResultsDesc}</p>
+                <div className="space-y-4">
+                  <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-4">
+                    <div className="space-y-1.5 max-w-md mx-auto">
+                      <h2 className="text-base font-bold text-slate-900">{t.noResultsTitle}</h2>
+                      <p className="text-sm text-slate-500 leading-relaxed">{t.noResultsDesc}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={resetAllFilters}
+                        className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
+                      >
+                        {t.resetFilters}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('submit')}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                      >
+                        <PlusCircle size={14} />
+                        <span>{t.navSubmit}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={resetAllFilters}
-                      className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
-                    >
-                      {t.resetFilters}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleNavigate('submit')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                    >
-                      <PlusCircle size={14} />
-                      <span>{t.navSubmit}</span>
-                    </button>
-                  </div>
+
+                  {/* A real identifier with no dossier: offer the official-source lookup */}
+                  {searchQuery.trim().length >= 2 && !queryExistsInCatalog && (
+                    <MissingModelLookup
+                      lang={lang}
+                      query={searchQuery.trim()}
+                      onImportSource={() => handleNavigate('submit')}
+                    />
+                  )}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

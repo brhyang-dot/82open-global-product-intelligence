@@ -8,8 +8,10 @@ import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 import { SEED_PRODUCT_IDS, SEED_PRODUCTS } from "./src/data/seedProducts";
 import { LICENCE_SCOPE_EN, LICENCE_SCOPE_KO, LICENCE_URL, SITE_NAME } from "./src/data/siteConfig";
 import {
+  createCommunityProduct,
   ensureSeedProducts,
   fetchPublicProducts,
+  productIdExists,
   resolveCatalog,
   resolveProduct,
   resolveProductByGtin,
@@ -50,6 +52,20 @@ import {
   translationPrompt,
   translationSourceHash,
 } from "./server/translations";
+import {
+  LOOKUP_RESPONSE_SCHEMA,
+  LOOKUP_SYSTEM_INSTRUCTION,
+  buildRecordFromDraft,
+  buildResearchPrompt,
+  cleanText as cleanOsintText,
+  dossierIdFor,
+  draftIsRegisterable,
+  idSuffix,
+  isPublicHttpUrl,
+  normalizeLookupDraft,
+  signDraftToken,
+  verifyDraftToken,
+} from "./server/osint";
 
 /**
  * Canonical origin for every self-referential URL (sitemap, canonical tags,
@@ -370,6 +386,8 @@ async function startServer() {
         productList: "/api/products",
         product: "/api/products/{id}",
         translate: "/api/products/translate",
+        lookup: "/api/products/lookup",
+        register: "/api/products/register",
         gtin: "/api/gtin/{gtin}",
         sitemap: "/sitemap.xml",
       },
@@ -723,6 +741,247 @@ Strict OSINT Rules:
         return;
       }
       res.status(502).json(publicAiError("ask", error, requestId));
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // 4b. Missing-model OSINT lookup (official sources -> preview, nothing stored)
+  // ---------------------------------------------------------------------------
+  app.post("/api/products/lookup", aiRateLimiter, aiDailyQuota, async (req, res) => {
+    const requestId = newRequestId();
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const body = req.body ?? {};
+      const query = cleanOsintText(body.query, 80);
+      const askLang: UILanguage = isUILanguage(body.lang) ? body.lang : "ko";
+
+      if (query.length < 2) {
+        res.status(400).json({
+          error: "INVALID_QUERY",
+          message: "모델번호나 제품명을 두 글자 이상 입력해 주세요.",
+          messageEn: "Enter at least two characters of a model number or product name.",
+        });
+        return;
+      }
+
+      const normalizedQuery = query.toLowerCase().replace(/\s+/g, " ");
+      const lookupCacheKey = cacheKey(["lookup", normalizedQuery]);
+      const cached = cacheGet(lookupCacheKey);
+      if (cached) {
+        res.setHeader("X-AI-Cache", "hit");
+        // The signed registration token is minted per response: a cached draft
+        // must never hand out a token that has already expired.
+        try {
+          const parsedCache = JSON.parse(cached) as { found?: boolean; draft?: unknown };
+          if (parsedCache.found && parsedCache.draft) {
+            const cachedDraft = normalizeLookupDraft(parsedCache.draft);
+            if (cachedDraft) {
+              res.type("json").send(
+                JSON.stringify({
+                  ...parsedCache,
+                  draft: cachedDraft,
+                  draftToken: signDraftToken(normalizedQuery, cachedDraft),
+                })
+              );
+              return;
+            }
+          }
+        } catch {
+          /* fall through and send the cached payload as-is */
+        }
+        res.type("json").send(cached);
+        return;
+      }
+
+      const ai = getGeminiClient();
+
+      // Step 1: grounded research. Google Search is what turns a bare model
+      // identifier into official pages; nothing is structured yet.
+      const research = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: buildResearchPrompt(query, LANGUAGE_META[askLang].english),
+        config: {
+          tools: [{ googleSearch: {} }],
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+
+      const notes = (research.text ?? "").trim().slice(0, 24000);
+      if (!notes) {
+        const payload = JSON.stringify({ found: false, query, reason: "EMPTY_RESEARCH", requestId });
+        cacheSet(lookupCacheKey, payload, CACHE_TTL.lookupMiss);
+        res.type("json").send(payload);
+        return;
+      }
+
+      // Grounding metadata carries the pages the model actually opened; passing
+      // them to step 2 keeps the structured draft tied to real URLs.
+      const groundedUrls: string[] = [];
+      for (const candidate of (research.candidates ?? []) as Array<{
+        groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string } }> };
+      }>) {
+        for (const chunk of candidate.groundingMetadata?.groundingChunks ?? []) {
+          const uri = chunk.web?.uri;
+          if (uri && isPublicHttpUrl(uri) && !groundedUrls.includes(uri)) groundedUrls.push(uri);
+        }
+      }
+
+      // Step 2: structure the note into a dossier draft.
+      const structured = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: `Visitor search: ${query}\n\nResearch note:\n${notes}\n\nPages opened during research (may be empty):\n${
+          groundedUrls.slice(0, 10).join("\n") || "(none reported)"
+        }`,
+        config: {
+          systemInstruction: LOOKUP_SYSTEM_INSTRUCTION,
+          responseMimeType: "application/json",
+          responseSchema: LOOKUP_RESPONSE_SCHEMA,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+
+      let parsedLookup: Record<string, unknown> = {};
+      try {
+        parsedLookup = JSON.parse((structured.text ?? "{}").trim()) as Record<string, unknown>;
+      } catch {
+        parsedLookup = { found: false };
+      }
+
+      const draft = parsedLookup.found === false ? null : normalizeLookupDraft(parsedLookup);
+      if (!draft || !draftIsRegisterable(draft)) {
+        const reasonText =
+          cleanOsintText(parsedLookup.reason, 300) ||
+          "No official source could be confirmed for this identifier.";
+        const payload = JSON.stringify({ found: false, query, reason: reasonText, requestId });
+        cacheSet(lookupCacheKey, payload, CACHE_TTL.lookupMiss);
+        res.type("json").send(payload);
+        return;
+      }
+
+      cacheSet(lookupCacheKey, JSON.stringify({ found: true, query, draft, requestId }), CACHE_TTL.lookup);
+      res.type("json").send(
+        JSON.stringify({
+          found: true,
+          query,
+          draft,
+          draftToken: signDraftToken(normalizedQuery, draft),
+          requestId,
+        })
+      );
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg === "GEMINI_API_KEY_NOT_CONFIGURED") {
+        res.status(503).json({
+          error: "AI_NOT_CONFIGURED",
+          message: "이 배포에서는 AI 조회가 아직 설정되지 않았습니다.",
+          messageEn: "AI lookup is not configured on this deployment.",
+        });
+        return;
+      }
+      console.error(`[ai:lookup] request ${requestId} failed:`, msg);
+      res.status(502).json({
+        error: "AI_LOOKUP_FAILED",
+        message: "지금은 모델 정보를 찾지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        messageEn: "The lookup could not be completed right now. Please try again in a moment.",
+        requestId,
+      });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // 4c. Register a confirmed preview as a new /p/:id dossier
+  // ---------------------------------------------------------------------------
+  app.post("/api/products/register", aiRateLimiter, aiDailyQuota, async (req, res) => {
+    const requestId = newRequestId();
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const body = req.body ?? {};
+      const lang: UILanguage = isUILanguage(body.lang) ? body.lang : "ko";
+      const verified = verifyDraftToken(body.draftToken);
+
+      if (verified.ok === false) {
+        if (verified.reason === "unconfigured") {
+          res.status(503).json({
+            error: "AI_NOT_CONFIGURED",
+            message: "이 배포에서는 AI 조회가 아직 설정되지 않았습니다.",
+            messageEn: "AI lookup is not configured on this deployment.",
+          });
+          return;
+        }
+        res.status(verified.reason === "expired" ? 410 : 400).json({
+          error: verified.reason === "expired" ? "DRAFT_EXPIRED" : "INVALID_DRAFT",
+          message:
+            verified.reason === "expired"
+              ? "미리보기 확인 시간이 지났습니다. 다시 검색해 사양을 확인해 주세요."
+              : "확인된 미리보기가 아닙니다. 검색 결과에서 다시 시도해 주세요.",
+          messageEn:
+            verified.reason === "expired"
+              ? "This preview has expired. Run the lookup again to review it."
+              : "This is not a confirmed preview. Please retry from the search result.",
+          requestId,
+        });
+        return;
+      }
+
+      const draft = verified.draft;
+      if (!draftIsRegisterable(draft)) {
+        res.status(422).json({
+          error: "DRAFT_INCOMPLETE",
+          message:
+            "공식 출처와 핵심 사양이 충분하지 않아 도감에 등록할 수 없습니다. 공식 자료 URL을 직접 등록해 주세요.",
+          messageEn:
+            "The draft has too little sourced detail to publish. Please import an official source URL instead.",
+          requestId,
+        });
+        return;
+      }
+
+      // A readable id when it is free, a suffixed one otherwise. A reserved seed
+      // id can never be produced here (dossierIdFor re-suffixes it).
+      let id = dossierIdFor(draft);
+      const exists = await productIdExists(id);
+      if (exists !== false) id = dossierIdFor(draft, idSuffix());
+
+      let created = await createCommunityProduct(id, buildRecordFromDraft(draft, id).fields);
+      if (created.ok === false && created.reason === "conflict") {
+        id = dossierIdFor(draft, idSuffix());
+        created = await createCommunityProduct(id, buildRecordFromDraft(draft, id).fields);
+      }
+
+      if (created.ok === false) {
+        res.status(created.reason === "unavailable" ? 503 : 502).json({
+          error: "REGISTER_FAILED",
+          message:
+            created.reason === "unavailable"
+              ? "지금은 도감에 기록할 수 없습니다. 잠시 후 다시 시도해 주세요."
+              : "등록하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+          messageEn:
+            created.reason === "unavailable"
+              ? "The catalog store is not reachable from this deployment right now."
+              : "The dossier could not be published. Please try again in a moment.",
+          requestId,
+        });
+        return;
+      }
+
+      res.status(201).json({
+        ok: true,
+        id,
+        path: `${LANGUAGE_META[lang].prefix}/p/${encodeURIComponent(id)}`,
+        infoStatus: "unverified",
+        requestId,
+      });
+    } catch (error) {
+      console.error(
+        `[ai:register] request ${requestId} failed:`,
+        error instanceof Error ? error.message : error
+      );
+      res.status(502).json({
+        error: "REGISTER_FAILED",
+        message: "등록하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        messageEn: "The dossier could not be published. Please try again in a moment.",
+        requestId,
+      });
     }
   });
 

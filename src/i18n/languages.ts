@@ -28,6 +28,8 @@ export interface LanguageMeta {
   english: string;
   /** Open Graph locale. */
   ogLocale: string;
+  /** BCP-47 tag handed to the browser's SpeechRecognition / speechSynthesis. */
+  speechLang: string;
   /** True when the dossier text comes from the AI translation cache. */
   ai: boolean;
 }
@@ -47,6 +49,7 @@ export const LANGUAGE_META: Record<UILanguage, LanguageMeta> = {
     native: '한국어',
     english: 'Korean',
     ogLocale: 'ko_KR',
+    speechLang: 'ko-KR',
     ai: false,
   },
   en: {
@@ -57,6 +60,7 @@ export const LANGUAGE_META: Record<UILanguage, LanguageMeta> = {
     native: 'English',
     english: 'English',
     ogLocale: 'en_US',
+    speechLang: 'en-US',
     ai: false,
   },
   ja: {
@@ -67,6 +71,7 @@ export const LANGUAGE_META: Record<UILanguage, LanguageMeta> = {
     native: '日本語',
     english: 'Japanese',
     ogLocale: 'ja_JP',
+    speechLang: 'ja-JP',
     ai: true,
   },
   zh: {
@@ -77,6 +82,7 @@ export const LANGUAGE_META: Record<UILanguage, LanguageMeta> = {
     native: '简体中文',
     english: 'Simplified Chinese',
     ogLocale: 'zh_CN',
+    speechLang: 'zh-CN',
     ai: true,
   },
   es: {
@@ -87,6 +93,7 @@ export const LANGUAGE_META: Record<UILanguage, LanguageMeta> = {
     native: 'Español',
     english: 'Spanish',
     ogLocale: 'es_ES',
+    speechLang: 'es-ES',
     ai: true,
   },
   de: {
@@ -97,6 +104,7 @@ export const LANGUAGE_META: Record<UILanguage, LanguageMeta> = {
     native: 'Deutsch',
     english: 'German',
     ogLocale: 'de_DE',
+    speechLang: 'de-DE',
     ai: true,
   },
 };

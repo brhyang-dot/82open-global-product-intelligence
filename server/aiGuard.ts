@@ -112,6 +112,9 @@ export const CACHE_TTL = {
   ask: 1000 * 60 * 60 * 24 * 7,
   translate: 1000 * 60 * 60 * 24 * 30,
   extract: 1000 * 60 * 60 * 24 * 3,
+  /** A model lookup is stable for a long time; a miss is retried sooner. */
+  lookup: 1000 * 60 * 60 * 24 * 7,
+  lookupMiss: 1000 * 60 * 60 * 6,
 };
 
 /**

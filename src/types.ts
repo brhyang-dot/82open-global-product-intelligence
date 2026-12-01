@@ -149,3 +149,38 @@ export interface SavedProduct {
   productName: string;
   modelNumber: string;
 }
+
+/**
+ * What the AI OSINT desk returns for a model that is not in the catalog yet:
+ * a preview the visitor confirms before anything is published. The server
+ * validates and signs this draft, so the browser can only register what the
+ * model actually found and the server re-checked.
+ */
+export interface OsintLookupDraft {
+  name: string;
+  nameKo: string;
+  manufacturer: string;
+  brand: string;
+  modelNumber: string;
+  category: ProductCategory;
+  summaryEn: string;
+  summaryKo: string;
+  sourceLanguage: ProductDossier['sourceLanguage'];
+  hasSafetyWarning: boolean;
+  specs: ProductSpec[];
+  documents: ProductDocument[];
+  officialPageUrl: string;
+  sourceUrls: string[];
+  caution: string;
+  confidence: 'high' | 'medium' | 'low';
+}
+
+export interface OsintLookupResponse {
+  found: boolean;
+  query: string;
+  draft?: OsintLookupDraft;
+  /** Server-signed, short-lived token that authorises one registration. */
+  draftToken?: string;
+  reason?: string;
+  requestId?: string;
+}

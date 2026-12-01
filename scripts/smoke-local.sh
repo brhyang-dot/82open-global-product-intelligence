@@ -72,6 +72,28 @@ curl -s -X POST "http://localhost:$PORT/api/products/translate" \
   -H 'Content-Type: application/json' \
   -d '{"productId":"omron-e2e-x2d1-n","targetLanguage":"vi"}' -w '\n  http=%{http_code}\n' | sed 's/^/  /'
 
+echo "== missing-model lookup + registration (new endpoints) =="
+post() { # path json -> http code
+  curl -s -o /tmp/portal-post.json -w '%{http_code}' --max-time 30 -X POST \
+    -H 'Content-Type: application/json' -d "$2" "http://localhost:$PORT$1"
+}
+check "$(post /api/products/lookup '{"query":"a"}')" 400 "lookup rejects a 1-character query"
+check "$(post /api/products/lookup '{"query":"Fluke 87V"}')" 503 "lookup without AI key -> explained 503"
+check "$(post /api/products/register '{"draftToken":"bogus.token"}')" 503 "register without signing key -> 503"
+check "$(post /api/products/register '{}')" 503 "register without a token -> 503"
+echo "  lookup body: $(head -c 400 /tmp/portal-post.json)"
+
+echo "== new UI strings in the shipped bundle =="
+BUNDLE=$(ls dist/assets/index-*.js | head -1)
+for phrase in "요약 듣기" "Search by voice" "朗读摘要" "Zusammenfassung anhören" "Look this model up with AI" "도감에 등록하기"; do
+  if grep -q "$phrase" "$BUNDLE"; then pass=$((pass+1)); printf '  ok   bundle has "%s"\n' "$phrase";
+  else fail=$((fail+1)); printf '  FAIL bundle missing "%s"\n' "$phrase"; fi
+done
+for key in speech.micStart tts.listen lookup.cta lookup.register; do
+  if grep -q "$key" "$BUNDLE"; then pass=$((pass+1)); printf '  ok   bundle key %s\n' "$key";
+  else fail=$((fail+1)); printf '  FAIL bundle key %s\n' "$key"; fi
+done
+
 echo "== health =="
 curl -s --max-time 10 "http://localhost:$PORT/api/health" | sed 's/^/  /'
 echo
