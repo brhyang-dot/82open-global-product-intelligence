@@ -31,9 +31,6 @@ export default function LanguageSwitcher({ lang, onChange, variant = 'bar' }: La
     >
       <Globe size={compact ? 13 : 14} className="text-slate-400 shrink-0" aria-hidden="true" />
       <span className="sr-only">{label}</span>
-      <span className="font-mono font-semibold text-slate-500 tabular-nums">
-        {LANGUAGE_META[lang].short}
-      </span>
       <select
         value={lang}
         onChange={(event) => onChange(event.target.value as UILanguage)}

@@ -29,7 +29,7 @@ import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY, msg } from '../i18n/translatio
 import { AI_TRANSLATION_LANGUAGES, LANGUAGE_META, isAiTranslationLanguage } from '../i18n/languages';
 import { safeExternalHref } from '../utils/urlSafety';
 import { productPath, searchPath } from '../router';
-import { LICENCE_NAME, LICENCE_SCOPE, LICENCE_URL } from '../data/siteConfig';
+import { LICENCE_SCOPE } from '../data/siteConfig';
 import ProductSchematicVisual from './ProductSchematicVisual';
 import QrShareModal from './QrShareModal';
 import ReportErrorModal from './ReportErrorModal';
@@ -811,21 +811,7 @@ export default function ProductDossierView({
               </div>
               <div className="py-2.5 space-y-1">
                 <dt className="text-slate-500">{msg(lang, 'dossier.openLicence')}</dt>
-                <dd className="text-slate-700 leading-relaxed">
-                  {lang === 'ko'
-                    ? '서지 메타데이터·요약·번역 초안: '
-                    : 'Metadata, summaries & translation drafts: '}
-                  <a
-                    href={LICENCE_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-mono underline hover:text-blue-700"
-                  >
-                    {LICENCE_NAME}
-                  </a>
-                  {' · '}
-                  {LICENCE_SCOPE[lang]}
-                </dd>
+                <dd className="text-slate-700 leading-relaxed">{LICENCE_SCOPE[lang]}</dd>
               </div>
             </dl>
 
