@@ -113,6 +113,25 @@ check('normalizeLookupDraft falls back to the first source when officialPageUrl 
   assert.equal(draft!.officialPageUrl, 'https://www.fluke.com/en-us/product/87v');
 });
 
+check('search-engine redirect links are refused as official sources', () => {
+  assert.equal(
+    isPublicHttpUrl('https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGq5SLlBye'),
+    false
+  );
+  assert.equal(isPublicHttpUrl('https://www.google.com/url?q=https://www.fluke.com/87v'), false);
+  assert.equal(isPublicHttpUrl('https://www.fluke.com/en-us/product/87v'), true);
+
+  const redirectOnly = normalizeLookupDraft({
+    ...goodRaw,
+    officialPageUrl: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGq5SLlBye',
+    sourceUrls: ['https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGq5SLlBye'],
+  });
+  assert.ok(redirectOnly, 'the preview survives, only the URL is dropped');
+  assert.equal(redirectOnly!.officialPageUrl, '');
+  assert.deepEqual(redirectOnly!.sourceUrls, []);
+  assert.equal(draftIsRegisterable(redirectOnly!), false, 'and it cannot be published');
+});
+
 check('draftIsRegisterable needs an official URL and at least three specs', () => {
   const draft = normalizeLookupDraft(goodRaw);
   assert.ok(draft);

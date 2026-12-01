@@ -179,6 +179,8 @@ export interface OsintLookupResponse {
   found: boolean;
   query: string;
   draft?: OsintLookupDraft;
+  /** False when the draft lacks a manufacturer URL or enough sourced specs. */
+  registerable?: boolean;
   /** Server-signed, short-lived token that authorises one registration. */
   draftToken?: string;
   reason?: string;

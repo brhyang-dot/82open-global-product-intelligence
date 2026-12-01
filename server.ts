@@ -776,11 +776,13 @@ Strict OSINT Rules:
           if (parsedCache.found && parsedCache.draft) {
             const cachedDraft = normalizeLookupDraft(parsedCache.draft);
             if (cachedDraft) {
+              const registerable = draftIsRegisterable(cachedDraft);
               res.type("json").send(
                 JSON.stringify({
                   ...parsedCache,
                   draft: cachedDraft,
-                  draftToken: signDraftToken(normalizedQuery, cachedDraft),
+                  registerable,
+                  draftToken: registerable ? signDraftToken(normalizedQuery, cachedDraft) : undefined,
                 })
               );
               return;
@@ -848,7 +850,7 @@ Strict OSINT Rules:
       }
 
       const draft = parsedLookup.found === false ? null : normalizeLookupDraft(parsedLookup);
-      if (!draft || !draftIsRegisterable(draft)) {
+      if (!draft) {
         const reasonText =
           cleanOsintText(parsedLookup.reason, 300) ||
           "No official source could be confirmed for this identifier.";
@@ -858,13 +860,22 @@ Strict OSINT Rules:
         return;
       }
 
-      cacheSet(lookupCacheKey, JSON.stringify({ found: true, query, draft, requestId }), CACHE_TTL.lookup);
+      // A preview is shown whenever the model identified the model itself. It
+      // may still be unpublished (no manufacturer URL, thin specs); the visitor
+      // sees that in the preview instead of getting a bare "not found".
+      const registerable = draftIsRegisterable(draft);
+      cacheSet(
+        lookupCacheKey,
+        JSON.stringify({ found: true, query, draft, registerable, requestId }),
+        CACHE_TTL.lookup
+      );
       res.type("json").send(
         JSON.stringify({
           found: true,
           query,
           draft,
-          draftToken: signDraftToken(normalizedQuery, draft),
+          registerable,
+          draftToken: registerable ? signDraftToken(normalizedQuery, draft) : undefined,
           requestId,
         })
       );

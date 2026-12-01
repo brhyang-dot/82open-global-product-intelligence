@@ -54,6 +54,26 @@ export function cleanText(value: unknown, maxLength: number): string {
     .slice(0, maxLength);
 }
 
+/**
+ * Search engines hand out redirect links instead of the page they found. Those
+ * are not sources: a dossier that cites one gives the reader a tracking hop
+ * instead of a manufacturer page, so they are refused as official URLs.
+ */
+const SEARCH_REDIRECT_HOSTS = [
+  'vertexaisearch.cloud.google.com',
+  'google.com',
+  'google.co.kr',
+  'google.co.jp',
+  'bing.com',
+  'duckduckgo.com',
+  'search.yahoo.com',
+  'yandex.com',
+];
+
+function isSearchRedirectHost(host: string): boolean {
+  return SEARCH_REDIRECT_HOSTS.some((blocked) => host === blocked || host.endsWith(`.${blocked}`));
+}
+
 export function isPublicHttpUrl(raw: unknown): boolean {
   if (typeof raw !== 'string') return false;
   try {
@@ -62,6 +82,7 @@ export function isPublicHttpUrl(raw: unknown): boolean {
     if (parsed.username || parsed.password) return false;
     const host = parsed.hostname.toLowerCase();
     if (!host.includes('.') || host === 'localhost') return false;
+    if (isSearchRedirectHost(host)) return false;
     if (/^(10\.|127\.|0\.|169\.254\.|192\.168\.)/.test(host)) return false;
     if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
     return true;
@@ -249,11 +270,11 @@ export const LOOKUP_RESPONSE_SCHEMA = {
     },
     officialPageUrl: {
       type: Type.STRING,
-      description: 'The manufacturer\'s own product page for this model, or empty string',
+      description: 'The manufacturer own product page for this model (never a search redirect), or empty string',
     },
     sourceUrls: {
       type: Type.ARRAY,
-      description: 'Up to six official URLs the facts came from',
+      description: 'Up to six manufacturer-owned URLs the facts came from; never search-engine redirect links',
       items: { type: Type.STRING },
     },
     confidence: { type: Type.STRING, description: 'high, medium or low' },
@@ -298,6 +319,7 @@ Rules:
 - Report only facts printed in those official sources: product name, manufacturer, brand, model number, category, core specifications with exact values and units, and links to official manuals/datasheets.
 - If the identifier is ambiguous, looks like a random word, or you cannot reach an official source, say so plainly instead of guessing. Never invent specifications, certifications or URLs.
 - Never copy manual text; you may quote short factual values and cite the page.
+- Cite only the manufacturer's own URLs (for example makita.com, omron.com, fluke.com). Never cite search-engine or grounding redirect links such as vertexaisearch.cloud.google.com or google.com/url: if you cannot confirm the exact manufacturer URL, leave it out rather than citing a redirect.
 
 Return a factual research note with the official URLs you used and a Korean rendering of the product name and summary.`;
 }

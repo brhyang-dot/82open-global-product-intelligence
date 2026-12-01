@@ -1329,6 +1329,14 @@ export const MESSAGES: Record<string, Partial<Record<UILanguage, string>>> = {
     es: 'Importar una fuente oficial',
     de: 'Offizielle Quelle selbst importieren',
   },
+  'lookup.noOfficialSource': {
+    ko: '공식 출처 URL을 확인하지 못해 도감에 등록할 수 없습니다. 사양은 참고용으로만 보여 드리며, 공식 자료를 직접 등록하시면 도감에 남길 수 있습니다.',
+    en: 'No official source URL could be confirmed, so this cannot be added to the catalog. The specification stays for reference; import the official document yourself to publish it.',
+    ja: '公式ソースのURLを確認できなかったため、図鑑には登録できません。仕様は参考としてのみ表示し、公式資料を直接ご登録いただければ図鑑に残せます。',
+    zh: '未能确认官方来源链接，因此无法收录进图鉴。规格仅供参考；如您直接登记官方资料，即可在图鉴中保留。',
+    es: 'No se pudo confirmar una URL de fuente oficial, así que no se puede añadir al catálogo. La especificación queda como referencia; importe el documento oficial para publicarla.',
+    de: 'Es konnte keine offizielle Quell-URL bestätigt werden, daher ist kein Katalogeintrag möglich. Die Daten dienen nur als Hinweis; importieren Sie das offizielle Dokument, um sie zu veröffentlichen.',
+  },
   'lookup.retry': {
     ko: '다시 찾아보기',
     en: 'Look again',

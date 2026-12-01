@@ -51,6 +51,7 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
   const [phase, setPhase] = useState<Phase>('idle');
   const [draft, setDraft] = useState<OsintLookupDraft | null>(null);
   const [draftToken, setDraftToken] = useState<string | null>(null);
+  const [registerable, setRegisterable] = useState(true);
   const [error, setError] = useState<LookupError | null>(null);
 
   // A new search is a new question: drop any preview belonging to the old one.
@@ -58,6 +59,7 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
     setPhase('idle');
     setDraft(null);
     setDraftToken(null);
+    setRegisterable(true);
     setError(null);
   }, [query]);
 
@@ -93,6 +95,7 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
 
       setDraft(data.draft);
       setDraftToken(data.draftToken || null);
+      setRegisterable(data.registerable !== false && Boolean(data.draftToken));
       setPhase('preview');
 
       document.dispatchEvent(
@@ -323,6 +326,13 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
               </div>
             </div>
 
+            {!registerable && (
+              <div className="flex items-start gap-2 text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 leading-relaxed">
+                <AlertTriangle size={13} className="text-slate-500 shrink-0 mt-0.5" />
+                <span>{msg(lang, 'lookup.noOfficialSource')}</span>
+              </div>
+            )}
+
             {error && (
               <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
                 {msg(lang, error.key)}
@@ -333,7 +343,7 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
               <button
                 type="button"
                 onClick={registerDraft}
-                disabled={phase === 'registering' || !draftToken}
+                disabled={phase === 'registering' || !draftToken || !registerable}
                 data-testid="lookup-register-button"
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
               >
@@ -352,6 +362,7 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
                 onClick={() => {
                   setDraft(null);
                   setDraftToken(null);
+                  setRegisterable(true);
                   setError(null);
                   setPhase('idle');
                 }}
