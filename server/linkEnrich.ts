@@ -482,7 +482,7 @@ function depthOf(raw: string): number {
 export function inferDocumentType(title: string, url: string): DocumentType {
   const haystack = `${title} ${url}`.toLowerCase();
   if (/safety|warranty|msds|sds\b/.test(haystack)) return 'Safety Sheet';
-  if (/parts?[\s_-]*(list|breakdown|diagram)|exploded|service[\s_-]*parts|spare/.test(haystack)) {
+  if (/parts?[\s_-]*(list|breakdown|diagram|drawing)|exploded|service[\s_-]*parts|spare/.test(haystack)) {
     return 'Parts List';
   }
   if (/install/.test(haystack)) return 'Installation Guide';
@@ -725,7 +725,7 @@ async function sitemapCandidates(input: EnrichInput, deadline: number): Promise<
 export function stripTrackingParams(raw: string): string {
   try {
     const parsed = new URL(raw);
-    const noise = /^(utm_[a-z]+|gclid|fbclid|msclkid|mc_cid|mc_eid|_gl|igshid|ref_src|t|ts|timestamp|v|ver|version|cache|cb)$/i;
+    const noise = /^(utm_[a-z]+|gclid|fbclid|msclkid|mc_cid|mc_eid|_gl|igshid|ref_src|t|ts|timestamp|v\d*|ver|version|cache|cb)$/i;
     const kept = Array.from(parsed.searchParams.entries()).filter(([key]) => !noise.test(key));
     if (kept.length === parsed.searchParams.size) return raw;
     parsed.search = '';

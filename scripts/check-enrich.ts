@@ -220,6 +220,12 @@ async function main() {
       stripTrackingParams(`${ORIGIN}/data/dga504z_2.pdf?utm_source=chatgpt.com`),
       `${ORIGIN}/data/dga504z_2.pdf`
     );
+    assert.equal(stripTrackingParams(`${ORIGIN}/a/manual.pdf?v1=`), `${ORIGIN}/a/manual.pdf`);
+    assert.equal(
+      stripTrackingParams(`${ORIGIN}/a/manual.pdf?file=123&v=9`),
+      `${ORIGIN}/a/manual.pdf?file=123`,
+      'a parameter that identifies the file is kept'
+    );
     const viaCampaign = await enrichLookupLinks({
       ...base,
       modelNumber: 'DGA504Z',
