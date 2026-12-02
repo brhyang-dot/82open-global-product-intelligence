@@ -54,7 +54,11 @@ def post_json(url: str, body: dict, timeout: int = 240) -> dict:
     request = urllib.request.Request(
         url,
         data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
+        # Cloudflare in front of the site refuses urllib's own agent.
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0 (compatible; 82shops-ops/1.0; +https://portal.82shops.com/methodology)",
+        },
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
