@@ -53,6 +53,12 @@ import {
   translationSourceHash,
 } from "./server/translations";
 import {
+  applyEnrichment,
+  enrichLookupLinks,
+  isGroundingRedirect,
+  probeUrl,
+} from "./server/linkEnrich";
+import {
   LOOKUP_RESPONSE_SCHEMA,
   LOOKUP_SYSTEM_INSTRUCTION,
   buildRecordFromDraft,
@@ -368,6 +374,73 @@ async function startServer() {
       aiCache: cacheStats(),
       translationCache: translationCacheStats(),
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2b. Image relay for official manufacturer photos
+  // ---------------------------------------------------------------------------
+  // A verified official image URL is stored on the dossier, but the reader's
+  // browser is not sent to the manufacturer's server: many of them refuse a
+  // request that did not come from their own page. This relay fetches the image
+  // itself, under the same guard as the lookup (public host, image content type,
+  // capped size) and serves it with a long cache lifetime.
+  const imageRelayHits = new Map<string, number[]>();
+  const IMAGE_RELAY_WINDOW_MS = 60_000;
+  const IMAGE_RELAY_MAX = 120;
+  const IMAGE_RELAY_MAX_BYTES = 5_000_000;
+
+  app.get("/api/img", async (req, res) => {
+    const ip = clientIpOf(req);
+    const now = Date.now();
+    const recent = (imageRelayHits.get(ip) || []).filter((t) => t > now - IMAGE_RELAY_WINDOW_MS);
+    if (recent.length >= IMAGE_RELAY_MAX) {
+      res.status(429).type("text/plain").send("Too many image requests.");
+      return;
+    }
+    recent.push(now);
+    imageRelayHits.set(ip, recent);
+    if (imageRelayHits.size > 4000) imageRelayHits.clear();
+
+    const target = typeof req.query.u === "string" ? req.query.u.trim() : "";
+    if (!target || !isSafePublicHttpUrl(target) || !target.startsWith("https://")) {
+      res.status(400).type("text/plain").send("A public https image URL is required.");
+      return;
+    }
+
+    try {
+      const upstream = await fetch(target, {
+        redirect: "follow",
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+          Accept: "image/avif,image/webp,image/png,image/jpeg,*/*",
+        },
+      });
+      const contentType = (upstream.headers.get("content-type") || "").toLowerCase();
+      const declaredLength = Number(upstream.headers.get("content-length") || 0);
+      if (!upstream.ok || !contentType.startsWith("image/") || contentType.includes("svg")) {
+        if (upstream.body) await upstream.body.cancel().catch(() => undefined);
+        res.status(502).type("text/plain").send("The source did not answer with an image.");
+        return;
+      }
+      if (declaredLength > IMAGE_RELAY_MAX_BYTES) {
+        if (upstream.body) await upstream.body.cancel().catch(() => undefined);
+        res.status(502).type("text/plain").send("The source image is too large to relay.");
+        return;
+      }
+      const buffer = Buffer.from(await upstream.arrayBuffer());
+      if (buffer.byteLength === 0 || buffer.byteLength > IMAGE_RELAY_MAX_BYTES) {
+        res.status(502).type("text/plain").send("The source image is empty or too large.");
+        return;
+      }
+      res.setHeader("Content-Type", contentType);
+      res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+      res.setHeader("X-Robots-Tag", "noindex");
+      res.send(buffer);
+    } catch {
+      res.status(502).type("text/plain").send("The source image could not be fetched.");
+    }
   });
 
   app.get("/api/products/schema", (_req, res) => {
@@ -818,14 +891,35 @@ Strict OSINT Rules:
 
       // Grounding metadata carries the pages the model actually opened; passing
       // them to step 2 keeps the structured draft tied to real URLs.
+      //
+      // Those pages are usually cited through Google's grounding redirect host,
+      // which is not a source — it is resolved here to the page it points at, so
+      // a fully verified manufacturer URL reaches the structuring step.
       const groundedUrls: string[] = [];
+      const redirectUris: string[] = [];
       for (const candidate of (research.candidates ?? []) as Array<{
         groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string } }> };
       }>) {
         for (const chunk of candidate.groundingMetadata?.groundingChunks ?? []) {
           const uri = chunk.web?.uri;
-          if (uri && isPublicHttpUrl(uri) && !groundedUrls.includes(uri)) groundedUrls.push(uri);
+          if (!uri) continue;
+          if (isPublicHttpUrl(uri)) {
+            if (!groundedUrls.includes(uri)) groundedUrls.push(uri);
+          } else if (isGroundingRedirect(uri) && redirectUris.length < 10) {
+            redirectUris.push(uri);
+          }
         }
+      }
+      const resolvedGrounding = await Promise.all(
+        redirectUris.map(async (uri) => {
+          const probed = await probeUrl(uri, { maxBytes: 0 });
+          return probed && probed.status === 200 && isPublicHttpUrl(probed.finalUrl)
+            ? probed.finalUrl
+            : null;
+        })
+      );
+      for (const url of resolvedGrounding) {
+        if (url && !groundedUrls.includes(url)) groundedUrls.push(url);
       }
 
       // Step 2: structure the note into a dossier draft.
@@ -849,7 +943,7 @@ Strict OSINT Rules:
         parsedLookup = { found: false };
       }
 
-      const draft = parsedLookup.found === false ? null : normalizeLookupDraft(parsedLookup);
+      let draft = parsedLookup.found === false ? null : normalizeLookupDraft(parsedLookup);
       if (!draft) {
         const reasonText =
           cleanOsintText(parsedLookup.reason, 300) ||
@@ -859,6 +953,67 @@ Strict OSINT Rules:
         res.type("json").send(payload);
         return;
       }
+
+      // Step 3: verification. Every URL the draft would publish is fetched
+      // here — product detail page, manual/datasheet PDFs and the product image
+      // only survive with an HTTP 200 answer of the right content type, and the
+      // manufacturer's own page is harvested for the links it prints.
+      const candidateDocuments = [
+        ...((Array.isArray(parsedLookup.documents) ? parsedLookup.documents : []) as Array<
+          Record<string, unknown>
+        >).map((entry) => ({
+          url: cleanOsintText(entry.url, 500),
+          title: cleanOsintText(entry.title, 160),
+          type: cleanOsintText(entry.type, 60),
+          language: cleanOsintText(entry.language, 30),
+        })),
+        ...draft.documents.map((doc) => ({
+          url: doc.url,
+          title: doc.title,
+          type: doc.type,
+          language: doc.language,
+        })),
+      ];
+      const candidatePageUrls = [
+        ...((Array.isArray(parsedLookup.productPageCandidates)
+          ? parsedLookup.productPageCandidates
+          : []) as unknown[]).map((value) => cleanOsintText(value, 500)),
+        cleanOsintText(parsedLookup.officialPageUrl, 500),
+        ...draft.sourceUrls,
+      ].filter((url) => Boolean(url) && isPublicHttpUrl(url));
+      const candidateImageUrls = [
+        ...((Array.isArray(parsedLookup.imageCandidates) ? parsedLookup.imageCandidates : []) as unknown[]).map(
+          (value) => cleanOsintText(value, 500)
+        ),
+        cleanOsintText(parsedLookup.imageUrl, 500),
+      ].slice(0, 6);
+
+      const claimedHost = (() => {
+        for (const url of candidatePageUrls) {
+          try {
+            return new URL(url).hostname.toLowerCase();
+          } catch {
+            continue;
+          }
+        }
+        return "";
+      })();
+
+      const enrichment = await enrichLookupLinks({
+        modelNumber: draft.modelNumber,
+        candidatePageUrls,
+        candidateDocuments,
+        candidateImageUrls,
+        groundedUrls,
+        manufacturerHost: claimedHost,
+        brandSlug: draft.brand || draft.manufacturer,
+        budgetMs: 24000,
+      });
+      draft = applyEnrichment(draft, enrichment);
+      console.log(
+        `[ai:lookup] request ${requestId} verified ${enrichment.verifiedUrls.length} URL(s), ` +
+          `${enrichment.documents.length} document(s), image=${Boolean(enrichment.imageUrl)}, notes=${enrichment.notes.join("|") || "none"}`
+      );
 
       // A preview is shown whenever the model identified the model itself. It
       // may still be unpublished (no manufacturer URL, thin specs); the visitor

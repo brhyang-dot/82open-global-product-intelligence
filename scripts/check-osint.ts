@@ -214,6 +214,21 @@ check('an expired draft token is refused', () => {
   }
 });
 
+check('an image survives only as a public URL, with attribution, into the record', () => {
+  const withImage = normalizeLookupDraft({ ...goodRaw, imageUrl: 'https://www.fluke.com/img/87v.png' });
+  assert.ok(withImage);
+  assert.equal(withImage!.imageUrl, 'https://www.fluke.com/img/87v.png');
+  assert.ok(withImage!.imageAttribution);
+  const record = buildRecordFromDraft(withImage!, 'fluke-87v-image').fields;
+  assert.equal(record.imageUrl, 'https://www.fluke.com/img/87v.png');
+
+  const inline = normalizeLookupDraft({ ...goodRaw, imageUrl: 'data:image/png;base64,AAAA' });
+  assert.ok(inline);
+  assert.equal(inline!.imageUrl, undefined, 'an inline data URI is not an official image');
+  const bare = buildRecordFromDraft(inline!, 'fluke-87v-noimage').fields;
+  assert.equal(bare.imageUrl, undefined);
+});
+
 check('a registered record is published as an unverified AI draft in dossier shape', () => {
   const draft = normalizeLookupDraft(goodRaw);
   assert.ok(draft);

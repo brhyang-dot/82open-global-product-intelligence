@@ -1305,6 +1305,22 @@ export const MESSAGES: Record<string, Partial<Record<UILanguage, string>>> = {
     es: 'La consulta con IA aún no está configurada en este despliegue. Las fichas del catálogo siguen disponibles.',
     de: 'Die KI-Suche ist in dieser Bereitstellung noch nicht eingerichtet. Die Dossiers im Katalog bleiben lesbar.',
   },
+  'lookup.documents': {
+    ko: '원문 매뉴얼 · 데이터시트 (접속 확인됨)',
+    en: 'Original manuals & datasheets (reachability verified)',
+    ja: '原本マニュアル・データシート（接続確認済み）',
+    zh: '原始手册 · 数据表（已确认可访问）',
+    es: 'Manuales y fichas originales (acceso verificado)',
+    de: 'Original-Handbücher & Datenblätter (Erreichbarkeit geprüft)',
+  },
+  'lookup.productImage': {
+    ko: '공식 제품 이미지',
+    en: 'Official product image',
+    ja: '公式製品画像',
+    zh: '官方产品图片',
+    es: 'Imagen oficial del producto',
+    de: 'Offizielles Produktbild',
+  },
   'lookup.specs': {
     ko: '핵심 사양',
     en: 'Key specifications',

@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   ExternalLink,
+  FileText,
   Loader2,
   PlusCircle,
   RotateCcw,
@@ -252,7 +253,25 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
           </div>
 
           <div className="p-4 sm:p-5 space-y-4">
-            <div className="space-y-1.5">
+            <div className="flex flex-col sm:flex-row gap-4">
+              {draft.imageUrl && (
+                <figure className="shrink-0 sm:w-32">
+                  <img
+                    src={
+                      /^https?:\/\//i.test(draft.imageUrl)
+                        ? `/api/img?u=${encodeURIComponent(draft.imageUrl)}`
+                        : draft.imageUrl
+                    }
+                    alt={displayName}
+                    loading="lazy"
+                    className="w-full h-28 object-contain bg-white border border-slate-200 rounded-lg p-1.5"
+                  />
+                  <figcaption className="mt-1 text-[10px] text-slate-400 leading-tight">
+                    {msg(lang, 'lookup.productImage')}
+                  </figcaption>
+                </figure>
+              )}
+              <div className="space-y-1.5 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
                 <span className="font-semibold text-slate-800">{draft.manufacturer}</span>
                 <span aria-hidden="true">·</span>
@@ -266,6 +285,7 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
               </div>
               <h3 className="text-base font-bold text-slate-900 leading-snug">{displayName}</h3>
               <p className="text-sm text-slate-700 leading-relaxed">{displaySummary}</p>
+              </div>
             </div>
 
             {draft.specs.length > 0 && (
@@ -293,6 +313,35 @@ export default function MissingModelLookup({ lang, query, onImportSource }: Miss
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
+
+            {draft.documents.length > 0 && (
+              <div className="space-y-1.5" data-testid="lookup-documents">
+                <div className="text-[11px] font-semibold text-slate-500">
+                  {msg(lang, 'lookup.documents')}
+                </div>
+                <ul className="space-y-1">
+                  {draft.documents.map((doc) => (
+                    <li key={doc.url}>
+                      <a
+                        href={safeExternalHref(doc.url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-start gap-1.5 text-xs text-blue-700 hover:underline break-all"
+                      >
+                        <FileText size={12} className="shrink-0 mt-0.5" />
+                        <span>
+                          {doc.title}
+                          <span className="text-slate-400">
+                            {' '}
+                            · {doc.type} · {doc.language}
+                          </span>
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 

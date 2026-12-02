@@ -168,9 +168,13 @@ export interface OsintLookupDraft {
   sourceLanguage: ProductDossier['sourceLanguage'];
   hasSafetyWarning: boolean;
   specs: ProductSpec[];
+  /** Manuals / datasheets, only the ones that answered HTTP 200 as a PDF. */
   documents: ProductDocument[];
   officialPageUrl: string;
   sourceUrls: string[];
+  /** Official product image that answered HTTP 200 as an image, when verified. */
+  imageUrl?: string;
+  imageAttribution?: string;
   caution: string;
   confidence: 'high' | 'medium' | 'low';
 }

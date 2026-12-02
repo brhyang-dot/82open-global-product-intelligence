@@ -178,6 +178,11 @@ export function normalizeLookupDraft(raw: unknown): OsintLookupDraft | null {
   const summaryKo = cleanText(input.summaryKo, 1200) || summaryEn;
   if (!summaryEn) return null;
 
+  // An image is only carried when it is a public http(s) URL; whether it really
+  // loads is decided by the enrichment pass, never by the model's word.
+  const imageCandidate = cleanText(input.imageUrl, 500);
+  const imageUrl = imageCandidate && isPublicHttpUrl(imageCandidate) ? imageCandidate : '';
+
   const confidenceRaw = cleanText(input.confidence, 20).toLowerCase();
   const confidence: OsintLookupDraft['confidence'] =
     confidenceRaw === 'high' || confidenceRaw === 'low' ? confidenceRaw : 'medium';
@@ -199,6 +204,13 @@ export function normalizeLookupDraft(raw: unknown): OsintLookupDraft | null {
     sourceUrls: officialPageUrl && !sourceUrls.includes(officialPageUrl)
       ? [officialPageUrl, ...sourceUrls].slice(0, 6)
       : sourceUrls,
+    imageUrl: imageUrl || undefined,
+    imageAttribution:
+      imageUrl && cleanText(input.imageAttribution, 200)
+        ? cleanText(input.imageAttribution, 200)
+        : imageUrl
+        ? 'Manufacturer product image, linked from the official page.'
+        : undefined,
     caution: cleanText(input.caution, 400),
     confidence,
   };
@@ -260,14 +272,15 @@ export const LOOKUP_RESPONSE_SCHEMA = {
     },
     documents: {
       type: Type.ARRAY,
-      description: 'Official manuals or datasheets found, link only',
+      description:
+        'Exact original manual, datasheet, parts list or catalog files for this model as printed on the manufacturer site. Prefer direct PDF URLs seen in the research results. Never a guess and never a search redirect.',
       items: {
         type: Type.OBJECT,
         properties: {
-          title: { type: Type.STRING },
+          title: { type: Type.STRING, description: 'Document title as printed, or the file name' },
           type: { type: Type.STRING, description: 'User Manual, Datasheet, Installation Guide, Parts List or Safety Sheet' },
           language: { type: Type.STRING },
-          url: { type: Type.STRING },
+          url: { type: Type.STRING, description: 'Full https URL of the PDF file' },
           version: { type: Type.STRING },
         },
         required: ['title', 'type', 'language', 'url', 'version'],
@@ -275,7 +288,20 @@ export const LOOKUP_RESPONSE_SCHEMA = {
     },
     officialPageUrl: {
       type: Type.STRING,
-      description: 'The manufacturer own product page for this model (never a search redirect), or empty string',
+      description:
+        'The exact manufacturer page for THIS model, including the path or query the site uses for the product (for example .../products/angle-grinders/dga504z or ...?event=tool&id=3205). Never the domain root and never a search redirect. Empty string only when no product page was seen.',
+    },
+    productPageCandidates: {
+      type: Type.ARRAY,
+      description:
+        'Up to six exact manufacturer product-page URLs for this model that appeared in the research results, best first. Each must be a full URL on the manufacturer domain, never a search engine link or a domain root.',
+      items: { type: Type.STRING },
+    },
+    imageCandidates: {
+      type: Type.ARRAY,
+      description:
+        'Up to four full https URLs of the official product image for this model (og:image or the main product photo on the manufacturer page). Empty when none was seen.',
+      items: { type: Type.STRING },
     },
     sourceUrls: {
       type: Type.ARRAY,
@@ -303,6 +329,8 @@ export const LOOKUP_RESPONSE_SCHEMA = {
     'specs',
     'documents',
     'officialPageUrl',
+    'productPageCandidates',
+    'imageCandidates',
     'sourceUrls',
     'confidence',
     'caution',
@@ -326,7 +354,11 @@ Rules:
 - Never copy manual text; you may quote short factual values and cite the page.
 - Cite only the manufacturer's own URLs (for example makita.com, omron.com, fluke.com). Never cite search-engine or grounding redirect links such as vertexaisearch.cloud.google.com or google.com/url: if you cannot confirm the exact manufacturer URL, leave it out rather than citing a redirect.
 
-Return a factual research note with the official URLs you used and a Korean rendering of the product name and summary.`;
+Two things must be traced to their last character, because a reader will click them:
+1. PRODUCT PAGE: open the manufacturer's own page for this exact model and write its full URL, path and query included (site search, category list and the model's product detail page are fine; the site root is not). If the model has several regional pages, give each full URL.
+2. DOCUMENTS AND IMAGE: find the original manual, datasheet, parts list or catalog file for this model and the product photo on the product page. Write each one's full URL exactly as the manufacturer site prints it, including the .pdf file name. Do not shorten, translate or rebuild a URL from a pattern: a link you did not see is a link you must not write.
+
+Finish the note with an "URLS" block that lists, one per line: "PAGE: <full url>" for each product page, "DOC: <full url> | <type> | <language>" for each manual or datasheet, and "IMAGE: <full url>" for the product photo, followed by a Korean rendering of the product name and summary.`; 
 }
 
 export const LOOKUP_SYSTEM_INSTRUCTION = `You structure product OSINT research into a dossier draft for 82SHOPS.
@@ -335,8 +367,9 @@ Rules:
 2. Preserve exact model identifiers, part numbers and engineering units (mm, VDC, A, N·m, Hz, °C, IP67, kN).
 3. Classify currency strictly as one of: ${OSINT_CATEGORIES.join(', ')}.
 4. Set found=false when the note does not identify one specific product with at least one official source.
-5. officialPageUrl must be the manufacturer's own page for this exact model; use an empty string when the note has none.
-6. Keep summaries factual and short (max 400 characters each). Put remaining doubt in "caution".`;
+5. officialPageUrl must be the manufacturer's own page for this exact model, with its full path or query; a domain root or a site home page is not a product page and must not be used.
+6. Copy document and image URLs character for character from the note's URLS block. Never complete a URL from a pattern, and never put a search-engine or grounding redirect into any URL field.
+7. Keep summaries factual and short (max 400 characters each). Put remaining doubt in "caution".`; 
 
 /** ID for the new dossier: readable, URL-safe, and never a reserved seed id. */
 export function dossierIdFor(draft: OsintLookupDraft, suffix?: string): string {
@@ -471,6 +504,8 @@ export function buildRecordFromDraft(draft: OsintLookupDraft, id: string): Built
     specs: draft.specs,
     officialPageUrl: draft.officialPageUrl,
     documents: draft.documents,
+    imageUrl: draft.imageUrl,
+    imageAttribution: draft.imageAttribution,
     sourceName: 'Manufacturer official web (AI OSINT lookup)',
     sourceUrl: draft.officialPageUrl || draft.sourceUrls[0] || '',
     licenseNote:
