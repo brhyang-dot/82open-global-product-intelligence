@@ -716,6 +716,26 @@ async function sitemapCandidates(input: EnrichInput, deadline: number): Promise<
   return found.slice(0, 3);
 }
 
+/**
+ * A file URL is often handed out with campaign or cache-buster parameters
+ * (`?utm_source=...`, `?v=1234`). Those belong to whoever produced the link, not
+ * to the citation, so the file is retried without them and the clean URL is
+ * published only when it serves the same document.
+ */
+export function stripTrackingParams(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    const noise = /^(utm_[a-z]+|gclid|fbclid|msclkid|mc_cid|mc_eid|_gl|igshid|ref_src|t|ts|timestamp|v|ver|version|cache|cb)$/i;
+    const kept = Array.from(parsed.searchParams.entries()).filter(([key]) => !noise.test(key));
+    if (kept.length === parsed.searchParams.size) return raw;
+    parsed.search = '';
+    for (const [key, value] of kept) parsed.searchParams.append(key, value);
+    return parsed.toString();
+  } catch {
+    return raw;
+  }
+}
+
 async function verifyDocument(candidate: { url: string; title?: string; type?: string; language?: string }): Promise<ProductDocument | null> {
   const probed = await probeUrl(candidate.url, { maxBytes: 2_048 });
   if (!probed) return null;
@@ -724,7 +744,15 @@ async function verifyDocument(candidate: { url: string; title?: string; type?: s
   const isPdf = probed.contentType.includes('pdf') || prefix.startsWith('%PDF');
   if (!isPdf) return null;
 
-  const finalUrl = stripFragment(probed.finalUrl);
+  let finalUrl = stripFragment(probed.finalUrl);
+  const cleaned = stripTrackingParams(finalUrl);
+  if (cleaned !== finalUrl) {
+    const retry = await probeUrl(cleaned, { maxBytes: 1_024 });
+    if (retry && (retry.status === 200 || retry.status === 206)) {
+      const retryIsPdf = retry.contentType.includes('pdf') || (retry.prefix || '').startsWith('%PDF');
+      if (retryIsPdf) finalUrl = stripFragment(retry.finalUrl);
+    }
+  }
   const title = (candidate.title || '').trim() || fileNameTitle(finalUrl);
   return {
     title: title.slice(0, 160),

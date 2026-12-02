@@ -26,6 +26,7 @@ import {
   isManufacturerHost,
   modelTokens,
   setFetchImplementation,
+  stripTrackingParams,
   textMentionsModel,
   urlMentionsModel,
 } from '../server/linkEnrich';
@@ -86,6 +87,8 @@ const ROUTES: Record<string, Fixture> = {
   // Reference a .pdf that is not a PDF at all: must never be published.
   '/data/fake.pdf': { type: 'text/html; charset=utf-8', body: '<html><body>Not found</body></html>', status: 404 },
   '/data/html-only.pdf': { type: 'text/html; charset=utf-8', body: '<html><body>Landing page</body></html>' },
+  '/data/dga504z_2.pdf': { type: 'application/pdf', body: PDF_BODY },
+  '/data/dga504z_2.pdf?utm_source=chatgpt.com': { type: 'application/pdf', body: PDF_BODY },
   '/img/dga504z-product.jpg': { type: 'image/jpeg', body: IMAGE_BODY },
   '/img/tracking.gif': { type: 'image/gif', body: TRACKER_BODY },
   '/img/not-an-image.jpg': { type: 'text/html; charset=utf-8', body: '<html><body>nope</body></html>' },
@@ -210,6 +213,22 @@ async function main() {
     const manual = result.documents.find((doc) => doc.url.includes('owners_manuals'));
     assert.equal(manual?.type, 'User Manual');
     assert.equal(manual?.permissionStatus, 'Link & Metadata Only');
+  });
+
+  check('a campaign parameter is stripped when the clean file answers too', async () => {
+    assert.equal(
+      stripTrackingParams(`${ORIGIN}/data/dga504z_2.pdf?utm_source=chatgpt.com`),
+      `${ORIGIN}/data/dga504z_2.pdf`
+    );
+    const viaCampaign = await enrichLookupLinks({
+      ...base,
+      modelNumber: 'DGA504Z',
+      candidatePageUrls: [`${ORIGIN}/products/dga504z`],
+      candidateDocuments: [
+        { url: `${ORIGIN}/data/dga504z_2.pdf?utm_source=chatgpt.com`, title: 'DGA504Z datasheet' },
+      ],
+    });
+    assert.ok(viaCampaign.documents.some((doc) => doc.url === `${ORIGIN}/data/dga504z_2.pdf`));
   });
 
   check('the image must load as an image and clear the tracker floor', () => {
