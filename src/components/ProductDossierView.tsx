@@ -482,8 +482,11 @@ export default function ProductDossierView({
                   </a>
 
                   <span className="text-[11px] text-slate-400 leading-relaxed">
-                    {product.imageAttribution ? `${product.imageAttribution} · ` : ''}
-                    {msg(lang, 'dossier.imageDisclosure')}
+                    {/* A verified official photo is not one of this site's own
+                        renders, so the in-house disclosure would be untrue. */}
+                    {product.imageAttribution
+                      ? product.imageAttribution
+                      : msg(lang, 'dossier.imageDisclosure')}
                   </span>
                 </div>
               </div>
