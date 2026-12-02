@@ -593,11 +593,31 @@ interface VerifiedPage {
   score: number;
 }
 
+/**
+ * How often a page repeats the model, which separates the model's own page from
+ * a kit or list page that merely mentions it once. The shortest token is used
+ * so DGA504Z and DGA504 inside it are counted once, not twice.
+ */
+export function countModelMentions(text: string, modelNumber: string): number {
+  const tokens = modelTokens(modelNumber).filter((token) => token.length >= 4);
+  if (!text || tokens.length === 0) return 0;
+  const haystack = normalizeToken(text);
+  const token = tokens[tokens.length - 1];
+  let count = 0;
+  let index = haystack.indexOf(token);
+  while (index !== -1 && count < 40) {
+    count += 1;
+    index = haystack.indexOf(token, index + token.length);
+  }
+  return count;
+}
+
 function scorePage(url: string, html: string, title: string, modelNumber: string): number {
   let score = 0;
-  if (textMentionsModel(html, modelNumber)) score += 8;
+  const mentions = countModelMentions(html, modelNumber);
+  if (mentions > 0) score += 8 + Math.min(mentions - 1, 4) * 2;
   if (urlMentionsModel(url, modelNumber)) score += 4;
-  if (textMentionsModel(title, modelNumber)) score += 2;
+  if (textMentionsModel(title, modelNumber)) score += 4;
   if (!isRootUrl(url)) score += 2;
   score += Math.min(depthOf(url), 4);
   return score;
@@ -897,10 +917,13 @@ export async function enrichLookupLinks(input: EnrichInput): Promise<EnrichResul
 
   // Harvest documents and images from the product page (and one support page).
   const harvestedDocs: CandidateDocument[] = [];
-  const harvestedImages: string[] = [];
+  // The product page's own og:image is the manufacturer's chosen photo for this
+  // model, so it outranks any image URL the model merely named.
+  const primaryImages: string[] = [];
+  const otherImages: string[] = [];
   const pagesToHarvest = [best, ...pages.filter((page) => page !== best)].filter(Boolean) as VerifiedPage[];
 
-  for (const page of pagesToHarvest.slice(0, 2)) {
+  for (const [pageIndex, page] of pagesToHarvest.slice(0, 2).entries()) {
     const facts = extractHtmlFacts(page.html, page.url);
     for (const link of facts.links) {
       if (!isAcceptableCandidate(link.url, input)) continue;
@@ -908,18 +931,18 @@ export async function enrichLookupLinks(input: EnrichInput): Promise<EnrichResul
         harvestedDocs.push({ url: link.url, title: link.text, type: '' });
       }
     }
-    for (const image of [...facts.metaImages, ...facts.jsonLdImages]) {
-      if (isAcceptableCandidate(image, { ...input, manufacturerHost: input.manufacturerHost })) {
-        harvestedImages.push(image);
-      }
+    const bucket = pageIndex === 0 ? primaryImages : otherImages;
+    // A CMS image CDN is often on another host than the product page, so the
+    // page's own og:image is taken as printed; other hosts must look like the
+    // manufacturer's.
+    for (const image of facts.metaImages) bucket.push(image);
+    for (const image of facts.jsonLdImages) {
+      if (isAcceptableCandidate(image, input)) bucket.push(image);
     }
-    if (harvestedImages.length === 0) {
-      // A CMS image CDN is often on another host; accept the page's own og:image
-      // and any image whose file name repeats the model number.
-      for (const image of facts.metaImages) harvestedImages.push(image);
+    if (bucket.length === 0) {
       for (const image of facts.images) {
         if (urlMentionsModel(image.url, input.modelNumber) || textMentionsModel(image.alt, input.modelNumber)) {
-          harvestedImages.push(image.url);
+          bucket.push(image.url);
         }
       }
     }
@@ -945,8 +968,8 @@ export async function enrichLookupLinks(input: EnrichInput): Promise<EnrichResul
         if (!isAcceptableCandidate(subLink.url, input)) continue;
         if (looksLikePdf(subLink.url)) harvestedDocs.push({ url: subLink.url, title: subLink.text, type: '' });
       }
-      if (harvestedImages.length === 0) {
-        harvestedImages.push(...subFacts.metaImages);
+      if (primaryImages.length === 0) {
+        primaryImages.push(...subFacts.metaImages);
       }
     }
   }
@@ -1019,8 +1042,18 @@ export async function enrichLookupLinks(input: EnrichInput): Promise<EnrichResul
     if (!url || imageCandidates.includes(url)) return;
     imageCandidates.push(url);
   };
-  input.candidateImageUrls?.forEach(pushImage);
-  harvestedImages.forEach(pushImage);
+  // Order: the product page's own photo, then a model-named image that repeats
+  // the model in its file name, then everything else that answered as an image.
+  primaryImages.forEach(pushImage);
+  const modelNamed = (input.candidateImageUrls || []).filter((url) =>
+    urlMentionsModel(url, input.modelNumber)
+  );
+  const otherNamed = (input.candidateImageUrls || []).filter(
+    (url) => !urlMentionsModel(url, input.modelNumber)
+  );
+  modelNamed.forEach(pushImage);
+  otherImages.forEach(pushImage);
+  otherNamed.forEach(pushImage);
 
   let imageUrl = '';
   for (const candidate of imageCandidates.slice(0, MAX_IMAGE_CANDIDATES)) {

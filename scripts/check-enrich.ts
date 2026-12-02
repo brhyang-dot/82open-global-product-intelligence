@@ -78,6 +78,11 @@ const ROUTES: Record<string, Fixture> = {
   },
   '/products/dga504z': { type: 'text/html; charset=utf-8', body: productPageHtml('DGA504Z') },
   '/products/dga999z': { type: 'text/html; charset=utf-8', body: productPageHtml('DGA999Z') },
+  // A kit page that names the model once in its contents list.
+  '/products/kit-dlx5041': {
+    type: 'text/html; charset=utf-8',
+    body: `<html><head><title>DLX5041TX1 5 Tool Combo Kit</title><meta property="og:image" content="/img/kit.jpg"></head><body><h1>DLX5041TX1</h1><ul><li>Angle Grinder (DGA504Z)</li></ul><a href="${ORIGIN}/data/upload/owners_manuals/DGA504%20-%20EN%20FR%20SP_Bill29.pdf">manual</a></body></html>`,
+  },
   '/support/dga504z/manuals': {
     type: 'text/html; charset=utf-8',
     body: `<html><head><title>DGA504Z manuals</title></head><body><a href="${ORIGIN}/data/upload/parts/DGA504Z-parts.pdf">DGA504Z exploded view (parts list)</a></body></html>`,
@@ -193,6 +198,25 @@ async function main() {
   check('the redirect candidate resolves to the real product page', () => {
     assert.equal(result.officialPageUrl, `${ORIGIN}/products/dga504z`, 'the deep product page wins over the root');
     assert.equal(result.officialPageVerified, true);
+  });
+
+  check('the model\'s own page beats a kit page that names it once', async () => {
+    const ranked = await enrichLookupLinks({
+      ...base,
+      modelNumber: 'DGA504Z',
+      candidatePageUrls: [`${ORIGIN}/products/kit-dlx5041`, `${ORIGIN}/products/dga504z`],
+    });
+    assert.equal(ranked.officialPageUrl, `${ORIGIN}/products/dga504z`);
+  });
+
+  check('the product page photo beats an image URL the model only named', async () => {
+    const photo = await enrichLookupLinks({
+      ...base,
+      modelNumber: 'DGA504Z',
+      candidatePageUrls: [`${ORIGIN}/products/dga504z`],
+      candidateImageUrls: [`${ORIGIN}/img/dga504z-product.jpg`, `${ORIGIN}/img/not-an-image.jpg`],
+    });
+    assert.equal(photo.imageUrl, `${ORIGIN}/img/dga504z-product.jpg`);
   });
 
   check('a JavaScript redirect on the cited page is followed to the product page', async () => {
