@@ -1314,6 +1314,41 @@ export default function App() {
             </div>
           </div>
 
+          {/* Partner promotion — Pickle × vow.ai.kr */}
+          <div className="pt-6 border-t border-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+              <a
+                href="https://pickle.com/i/HZ66GNR288M6"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full max-w-md shrink-0"
+                aria-label="Start Pickle free — invitation"
+              >
+                <img
+                  src="/images/pickle-partner-2026-en.jpg"
+                  alt="Pickle — a free 24/7 AI execution partner for research, OSINT, forensics and publishing"
+                  width={1200}
+                  height={750}
+                  loading="lazy"
+                  className="block w-full h-auto rounded-xl shadow-lg ring-1 ring-slate-200"
+                />
+              </a>
+              <p className="leading-relaxed text-slate-600">
+                {lang === 'ko'
+                  ? '이 도감은 피클과 함께 운영됩니다 — 조사·OSINT·발행을 한 번에. 디지털 포렌식·현장 사실확인 네트워크: '
+                  : 'This catalog runs with Pickle — research, OSINT and publishing on autopilot. Digital forensics and field verification network: '}
+                <a
+                  href="https://vow.ai.kr"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-blue-700 hover:text-slate-900"
+                >
+                  vow.ai.kr
+                </a>
+              </p>
+            </div>
+          </div>
+
           <div className="pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-slate-400">
             <span>
               {msg(lang, 'footer.licence')}{' '}
