@@ -723,10 +723,26 @@ async function startServer() {
   // ---------------------------------------------------------------------------
   app.post("/internal/ingest", internalAuth, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const sourceRaw = String(req.query.source || req.body?.source || "all");
-    const allowed = ["all", ...RECALL_SOURCES];
-    if (!allowed.includes(sourceRaw)) {
-      res.status(400).json({ error: "INVALID_SOURCE", message: `source must be one of: ${allowed.join(", ")}` });
+    // Short aliases accepted alongside the canonical source ids, so a scheduler
+    // URL written by hand (`?source=cpsc`) is not rejected.
+    const ALIASES: Record<string, RecallSourceId> = {
+      cpsc: "us_cpsc",
+      us_cpsc: "us_cpsc",
+      eu: "eu_safety_gate",
+      safetygate: "eu_safety_gate",
+      eu_safety_gate: "eu_safety_gate",
+      openfda: "openfda",
+      fda: "openfda",
+      safetykorea: "kr_safetykorea",
+      kr_safetykorea: "kr_safetykorea",
+    };
+    const sourceRaw = String(req.query.source || req.body?.source || "all").trim().toLowerCase();
+    const source: RecallSourceId | "all" = sourceRaw === "all" ? "all" : ALIASES[sourceRaw];
+    if (!source) {
+      res.status(400).json({
+        error: "INVALID_SOURCE",
+        message: `source must be one of: all, ${RECALL_SOURCES.join(", ")} (aliases: cpsc, eu, fda, safetykorea)`,
+      });
       return;
     }
     const flag = String(req.query.dryRun ?? req.body?.dryRun ?? "");
@@ -737,7 +753,7 @@ async function startServer() {
 
     try {
       const report = await runIngest({
-        source: sourceRaw as RecallSourceId | "all",
+        source,
         dryRun,
         days,
         limit,
