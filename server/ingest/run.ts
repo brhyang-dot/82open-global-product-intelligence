@@ -17,6 +17,7 @@ import { contentHashOf } from './store';
 import {
   addTranslationUsage,
   catalogForMatching,
+  listRecallDocuments,
   patchProductRecalls,
   saveRecallMatch,
   saveRecallTranslations,
@@ -234,6 +235,27 @@ export async function runIngest(options: RunOptions): Promise<IngestReport> {
     results.push(result);
   }
 
+  // A second pass with whatever is left of today's translation budget: a record
+  // that arrived after the cap was reached is translated on a later run instead
+  // of staying in the source language forever.
+  let backfilled = 0;
+  if (!dryRun && token && options.translate !== false) {
+    const remaining = (await translationBudget(token, DAILY_TRANSLATION_CAP)).remaining;
+    if (remaining > 0) {
+      const rows = await listRecallDocuments(token, 60);
+      const pending = rows
+        .map((row) => row.record)
+        .filter((record) => Object.keys(record.translations || {}).length === 0)
+        .slice(0, remaining);
+      for (const record of pending) {
+        const warmed = await translateRecall(record);
+        if (Object.keys(warmed.translations).length === 0) continue;
+        if (await saveRecallTranslations(token, record.recallId, warmed.translations)) backfilled += 1;
+      }
+      if (backfilled > 0) await addTranslationUsage(token, backfilled);
+    }
+  }
+
   const totals = results.reduce(
     (acc, item) => ({
       fetched: acc.fetched + item.fetched,
@@ -258,6 +280,7 @@ export async function runIngest(options: RunOptions): Promise<IngestReport> {
       translated: 0,
     }
   );
+  totals.translated += backfilled;
 
   return {
     dryRun,
