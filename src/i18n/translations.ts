@@ -168,6 +168,7 @@ export const STATUS_LABELS: Record<InformationStatus, StatusEntry> = {
 
 export interface UiCopy {
   navCatalog: string;
+  navRecall: string;
   navSubmit: string;
   navCompare: string;
   navMethodology: string;
@@ -221,6 +222,7 @@ export interface UiCopy {
 export const UI_COPY: Record<UILanguage, UiCopy> = {
   ko: {
     navCatalog: '제품 도감',
+    navRecall: '리콜 정보',
     navSubmit: '자료 가져오기',
     navCompare: '모델 비교',
     navMethodology: '검증 원칙',
@@ -277,6 +279,7 @@ export const UI_COPY: Record<UILanguage, UiCopy> = {
   },
   en: {
     navCatalog: 'Catalog',
+    navRecall: 'Recalls',
     navSubmit: 'Import Source',
     navCompare: 'Compare',
     navMethodology: 'Methodology',
@@ -333,6 +336,7 @@ export const UI_COPY: Record<UILanguage, UiCopy> = {
   },
   ja: {
     navCatalog: '製品カタログ',
+    navRecall: 'リコール',
     navSubmit: '資料の取り込み',
     navCompare: 'モデル比較',
     navMethodology: '検証原則',
@@ -389,6 +393,7 @@ export const UI_COPY: Record<UILanguage, UiCopy> = {
   },
   zh: {
     navCatalog: '产品图鉴',
+    navRecall: '召回',
     navSubmit: '导入资料',
     navCompare: '型号对比',
     navMethodology: '验证原则',
@@ -443,6 +448,7 @@ export const UI_COPY: Record<UILanguage, UiCopy> = {
   },
   es: {
     navCatalog: 'Catálogo',
+    navRecall: 'Retiradas',
     navSubmit: 'Importar fuente',
     navCompare: 'Comparar',
     navMethodology: 'Metodología',
@@ -499,6 +505,7 @@ export const UI_COPY: Record<UILanguage, UiCopy> = {
   },
   de: {
     navCatalog: 'Katalog',
+    navRecall: 'Rückrufe',
     navSubmit: 'Quelle importieren',
     navCompare: 'Vergleichen',
     navMethodology: 'Methodik',

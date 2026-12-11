@@ -26,6 +26,16 @@ import { UI_COPY, msg } from '../src/i18n/translations';
 
 export type Alternates = Record<UILanguage, string> & { xDefault: string };
 
+/** Minimal shape of the recall summary joined onto a product document. */
+export interface ProductRecallLink {
+  recallId: string;
+  headline: string;
+  publishedAt: string;
+  matchState: 'matched' | 'probable' | 'unmatched';
+  sourceUrl?: string;
+  riskLevel?: string;
+}
+
 export interface PageMeta {
   lang: UILanguage;
   title: string;
@@ -203,6 +213,25 @@ const DOC_LABELS: Record<
   },
 };
 
+/** Recall block labels on a product dossier page. */
+const RECALL_SECTION_LABEL: Record<UILanguage, string> = {
+  ko: '리콜·안전공표',
+  en: 'Recalls & safety notices',
+  ja: 'リコール・安全情報',
+  zh: '召回与安全公告',
+  es: 'Retiradas y avisos de seguridad',
+  de: 'Rückrufe und Sicherheitshinweise',
+};
+
+const RECALL_VERIFY_LABEL: Record<UILanguage, string> = {
+  ko: '모델번호만 일치 · 확인 필요',
+  en: 'model number only · verify',
+  ja: '型番のみ一致 · 要確認',
+  zh: '仅型号一致 · 需核对',
+  es: 'solo coincide el modelo · verificar',
+  de: 'nur Modellnummer · prüfen',
+};
+
 const PRODUCT_TITLE: Record<UILanguage, (name: string, model: string) => string> = {
   ko: (name, model) => `${name} · ${model} 사양·매뉴얼·호환 정보 | 82SHOPS`,
   en: (name, model) => `${name} · ${model} specs, manuals & compatibility | 82SHOPS`,
@@ -235,7 +264,8 @@ export function productPageMeta(
   product: ProductDossier,
   lang: UILanguage,
   origin: string,
-  localized?: { name: string; summary: string } | null
+  localized?: { name: string; summary: string } | null,
+  options?: { recalls?: ProductRecallLink[] }
 ): PageMeta {
   const suffix = `/p/${encodeURIComponent(product.id)}`;
   const canonical = `${origin}${pathIn(lang, suffix)}`;
@@ -334,6 +364,20 @@ export function productPageMeta(
   };
   if (gtinValue && gtinKey) productLd[gtinKey] = gtinValue;
 
+  const recalls = options?.recalls || [];
+  if (recalls.length) {
+    // The recall pages are the subject the product page points at, so a crawler
+    // that finds the dossier also finds the safety notice (and vice versa).
+    productLd.subjectOf = recalls.slice(0, 8).map((entry) => ({
+      '@type': 'NewsArticle',
+      '@id': `${origin}${pathIn(lang, `/recall/${encodeURIComponent(entry.recallId)}`)}#article`,
+      headline: entry.headline,
+      datePublished: entry.publishedAt,
+      url: `${origin}${pathIn(lang, `/recall/${encodeURIComponent(entry.recallId)}`)}`,
+      citation: entry.sourceUrl,
+    }));
+  }
+
   const breadcrumbLd = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -354,6 +398,24 @@ export function productPageMeta(
     ],
   };
 
+  const recallBlock = recalls.length
+    ? `
+      <div style="margin-top:24px;border-top:1px solid #e2e8f0;padding-top:14px">
+        <h2 style="font-size:17px;margin:0 0 8px">${escapeHtml(RECALL_SECTION_LABEL[lang])} (${recalls.length})</h2>
+        <ul>${recalls
+          .slice(0, 8)
+          .map(
+            (entry) =>
+              `<li><a href="${escapeHtml(
+                `${origin}${pathIn(lang, `/recall/${encodeURIComponent(entry.recallId)}`)}`
+              )}">${escapeHtml(entry.headline)}</a> — ${escapeHtml(entry.publishedAt)}${
+                entry.matchState === 'probable' ? ` (${escapeHtml(RECALL_VERIFY_LABEL[lang])})` : ''
+              }</li>`
+          )
+          .join('')}</ul>
+      </div>`
+    : '';
+
   return {
     lang,
     title,
@@ -364,7 +426,7 @@ export function productPageMeta(
     ogType: 'article',
     image: absolute(origin, product.imageUrl),
     jsonLd: [productLd, breadcrumbLd],
-    noscriptHtml,
+    noscriptHtml: noscriptHtml.replace('</div>', `${recallBlock}\n    </div>`),
   };
 }
 
@@ -722,7 +784,11 @@ export { SITE_ORIGIN, escapeXml };
 export function buildSitemap(
   products: ProductDossier[],
   origin: string,
-  options: { baseUrl?: string } = {}
+  options: {
+    baseUrl?: string;
+    /** Recall pages to append: index, details, and brand/model hubs. */
+    recallEntries?: Array<{ suffix: string; lastmod: string; changefreq: string; priority: string }>;
+  } = {}
 ): string {
   const today = new Date().toISOString().split('T')[0];
   const base = options.baseUrl || origin;
@@ -773,6 +839,10 @@ export function buildSitemap(
     urlEntry(`/p/${encodeURIComponent(product.id)}`, 'weekly', '0.9', escapeXml(lastmod));
   }
 
+  for (const recall of options.recallEntries || []) {
+    urlEntry(recall.suffix, recall.changefreq, recall.priority, escapeXml(recall.lastmod));
+  }
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${entries.join('\n')}
@@ -788,6 +858,7 @@ Allow: /
 Disallow: /assets/aistudio/
 Disallow: /admin
 Disallow: /api/
+Disallow: /internal/
 
 Sitemap: ${origin}/sitemap.xml
 `;

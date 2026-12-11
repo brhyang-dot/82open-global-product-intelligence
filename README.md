@@ -26,8 +26,54 @@ without an account.
 | Voice search | Microphone button beside the instant model search (`src/components/VoiceSearchButton.tsx`): browser `SpeechRecognition` in the interface language (`ko-KR`, `en-US`, `ja-JP`, `zh-CN`, `es-ES`, `de-DE`), fills the box and searches at once; unsupported or refused microphones get an explained message, never a dead button |
 | Read-aloud | `Listen to summary / Stop` on every dossier (`src/components/SummaryListenButton.tsx`): `speechSynthesis` reads the name, summary and first specifications in the language on screen, and stops when the page or language changes |
 | Missing models | A search with no match offers `[Look this model up with AI]`: `/api/products/lookup` researches official sources with Google Search and returns a preview (manufacturer, model, category, specs, source URLs); `[Add to the catalog]` posts the server-signed preview to `/api/products/register`, which validates it again and writes one `products/{id}` dossier as an **unverified AI draft**. Nothing is stored before that second click, previews expire after 45 minutes, and a readable ID never lands on a reserved seed ID |
-| Open data | `/api/products`, `/api/products/:id`, `/api/gtin/:gtin`, `/api/products/schema` |
+| Open data | `/api/products`, `/api/products/:id`, `/api/gtin/:gtin`, `/api/products/schema`, `/api/recalls`, `/api/recalls/:recallId` |
+| Recalls | `/recall`, `/recall/{recallId}`, `/recall/brand/{brand}`, `/recall/model/{model}` in all six languages, fed by the ingest pipeline below |
 | Governance | `/rights` copyright & takedown process, `/privacy`, `/terms`, admin console at `/admin` for reports and ownership claims |
+
+## Recall ingest pipeline (`server/ingest/`)
+
+A keyless collector that pulls published product recalls from four public
+sources, normalizes them into one `RecallRecord`, writes them to Firestore and
+renders them as six-language pages.
+
+| Source | Adapter | Request | Notes |
+|---|---|---|---|
+| EU Safety Gate | `adapters/euSafetyGate.ts` | weekly XML export, `dateFrom`/`dateTo` (max 1 month) | the only source with model number + GTIN + photos together |
+| US CPSC | `adapters/cpsc.ts` | `RestWebServices/Recall?format=json&RecallDateStart&RecallDateEnd` | `Products[].Model` is empty on all records, so the model comes from the prose (`modelFromText: true`, ~23% recovered) |
+| openFDA | `adapters/openfda.ts` | `device/recall.json` + `food/enforcement.json`, 100 newest each | keyless 1,000 calls/day, so two calls per run |
+| Korea 제품안전정보센터 | `adapters/safetykorea.ts` | the board's own POST filter (`selectedOption=6` + 공표일 range), 1 page | robots.txt allows `/`; one request per run |
+
+Pipeline: fetch → normalize (`normalize.ts`, Mod-10 GTIN check, model hygiene) →
+match to the catalogue (`match.ts`) → upsert `recalls/{recallId}` (`store.ts`) →
+patch `products/{id}.recalls[]` → warm ja/zh/es/de translations (`translate.ts`,
+20 new records/day cap in `ingest_state/translation_budget`).
+
+**Join accuracy** — GTIN identical `matched 0.95` · model + brand `matched 0.90` ·
+model only `probable 0.80` (shown on the product page with a *verify* label) ·
+brand only `unmatched 0.50` · otherwise the source index page only.
+
+```bash
+npm run test:ingest                              # 87 assertions on trimmed real fixtures
+npm run ingest:dry -- all 7 3 1                  # live fetch + normalize, writes nothing
+npm run ingest:dry -- eu_safety_gate 7 3 1       # one source (source days limit sample)
+```
+
+Endpoints (Cloud Scheduler → `POST /internal/ingest?source=all`):
+
+| Route | Purpose |
+|---|---|
+| `POST /internal/ingest?source=eu_safety_gate\|cpsc...` | run the pipeline; `&dryRun=1&days=7&limit=20` for a verification run |
+| `GET /internal/ingest/status` | per-source `ingest_state`, counts by match state, three newest records |
+
+Both are protected with `INGEST_SECRET` (`x-ingest-secret` header) or a Google OIDC
+ID token whose e-mail is in `INGEST_OIDC_EMAILS`; with neither configured they
+answer 503 instead of running. `/robots.txt` disallows `/internal/`.
+
+Firestore collections: `recalls/{recallId}` (idempotent upsert, content-hash
+skip), `ingest_state/{source}`, `ingest_state/translation_budget`, and three
+recall fields on `products/{id}` (`recalls`, `recallCount`, `lastRecallSyncAt`,
+written with a field mask so nothing else on the dossier is touched). No
+`firestore.rules` change is needed — the browser never reads `recalls`.
 
 ## Local development
 
@@ -51,6 +97,8 @@ Environment (AI Studio injects these):
 | `CANONICAL_BASE_URL` | Canonical origin override (default `https://portal.82shops.com`). `*.run.app` values are ignored on purpose |
 | `AI_DAILY_IP_LIMIT` / `AI_DAILY_GLOBAL_LIMIT` | Daily AI caps (default 30 / 600 per instance) |
 | `DISABLE_SEED_BOOTSTRAP` | `true` to skip the first-boot Firestore seed |
+| `INGEST_SECRET` | shared secret for `/internal/ingest` (`x-ingest-secret` header). Unset = pipeline disabled |
+| `INGEST_OIDC_EMAILS` | comma-separated service-account e-mails whose OIDC token may call `/internal/ingest` (Cloud Scheduler) |
 
 ## Data model
 

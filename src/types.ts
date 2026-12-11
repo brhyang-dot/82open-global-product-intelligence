@@ -19,6 +19,7 @@ export type AppView =
   | 'terms'
   | 'rights'
   | 'admin'
+  | 'recall'
   | 'notfound';
 
 export type ProductCategory =
@@ -105,9 +106,27 @@ export interface ProductDossier {
   errorCodes?: { code: string; meaningEn: string; meaningKo: string }[];
   imageUrl?: string;
   imageAttribution?: string;
+  /** Recall summaries joined by the ingest pipeline (see server/ingest). */
+  recalls?: ProductRecallLink[];
+  recallCount?: number;
+  lastRecallSyncAt?: string;
   contributorId: string;
   contributorName: string;
   isSeed?: boolean;
+}
+
+/** One recall attached to a dossier; the product page renders these as a block. */
+export interface ProductRecallLink {
+  recallId: string;
+  source: string;
+  publishedAt: string;
+  headline: string;
+  riskLevel?: string;
+  matchState: 'matched' | 'probable' | 'unmatched';
+  confidence: number;
+  sourceUrl: string;
+  brand?: string;
+  model?: string;
 }
 
 export type ReportType =

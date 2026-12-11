@@ -28,8 +28,9 @@ import {
 import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY, msg } from '../i18n/translations';
 import { AI_TRANSLATION_LANGUAGES, LANGUAGE_META, isAiTranslationLanguage } from '../i18n/languages';
 import { safeExternalHref } from '../utils/urlSafety';
-import { productPath, searchPath } from '../router';
 import { LICENCE_SCOPE } from '../data/siteConfig';
+import { RECALL_COPY, RECALL_SOURCE_LABEL } from '../data/recallCopy';
+import { productPath, recallPath, searchPath } from '../router';
 import ProductSchematicVisual from './ProductSchematicVisual';
 import SummaryListenButton from './SummaryListenButton';
 import QrShareModal from './QrShareModal';
@@ -531,6 +532,40 @@ export default function ProductDossierView({
               </div>
             </div>
           )}
+
+          {/* Recall block: joined by the ingest pipeline on GTIN or model+brand.
+              A model-only match is shown with the "verify" label, never as a
+              confirmed recall. */}
+          {product.recalls && product.recalls.length > 0 ? (
+            <section className="bg-white border border-rose-200 rounded-xl overflow-hidden">
+              <div className="px-6 py-3 border-b border-rose-100 bg-rose-50 flex items-center gap-2">
+                <AlertTriangle size={14} className="text-rose-600 shrink-0" />
+                <h2 className="text-sm font-bold text-rose-900">
+                  {RECALL_COPY[lang].onProductTitle} ({product.recalls.length})
+                </h2>
+              </div>
+              <ul className="divide-y divide-slate-100">
+                {product.recalls.slice(0, 8).map((entry) => (
+                  <li key={entry.recallId} className="px-6 py-3">
+                    <a
+                      href={recallPath(entry.recallId, lang)}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        window.location.assign(recallPath(entry.recallId, lang));
+                      }}
+                      className="text-sm text-slate-800 hover:text-blue-700 leading-snug cursor-pointer"
+                    >
+                      {entry.headline}
+                    </a>
+                    <p className="mt-0.5 text-[11px] text-slate-500 font-mono">
+                      {entry.publishedAt} · {RECALL_SOURCE_LABEL[entry.source] || entry.source}
+                      {entry.matchState === 'probable' ? ` · ${RECALL_COPY[lang].onProductVerify}` : ''}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           {/* Core Specifications Table */}
           <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">

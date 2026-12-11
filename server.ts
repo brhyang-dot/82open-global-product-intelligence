@@ -3,6 +3,7 @@ import path from "path";
 import fs from "fs";
 import compression from "compression";
 import { createHash } from "crypto";
+import { timingSafeEqual } from "crypto";
 import { createServer as createViteServer, type ViteDevServer } from "vite";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 import { SEED_PRODUCT_IDS, SEED_PRODUCTS } from "./src/data/seedProducts";
@@ -72,6 +73,18 @@ import {
   signDraftToken,
   verifyDraftToken,
 } from "./server/osint";
+import { runIngest } from "./server/ingest/run";
+import { getRecallDocument, listRecallDocuments, probeStore, readIngestState } from "./server/ingest/store";
+import { serviceToken } from "./server/ingest/fsRest";
+import { RECALL_SOURCES, type RecallSourceId } from "./server/ingest/types";
+import {
+  localizedRecall,
+  recallHubMeta,
+  recallIndexMeta,
+  recallPageMeta,
+  recallSitemapEntries,
+  slugKey,
+} from "./server/recallSeo";
 
 /**
  * Canonical origin for every self-referential URL (sitemap, canonical tags,
@@ -260,6 +273,80 @@ function aiDailyQuota(req: express.Request, res: express.Response, next: express
   next();
 }
 
+/**
+ * Protection for `/internal/*` (the ingest pipeline).
+ *
+ * Fail closed: with neither `INGEST_SECRET` nor `INGEST_OIDC_EMAILS` set the
+ * route answers 503, so a deployment that never configured the pipeline cannot
+ * be walked into by a stranger. Two accepted proofs:
+ *   - `x-ingest-secret: <INGEST_SECRET>` (constant-time compare), used by an
+ *     operator with curl or by Cloud Scheduler targeting a header;
+ *   - `Authorization: Bearer <Google OIDC ID token>` whose verified e-mail is in
+ *     `INGEST_OIDC_EMAILS`, which is what Cloud Scheduler sends.
+ */
+function safeEqual(a: string, b: string): boolean {
+  const left = createHash("sha256").update(a).digest();
+  const right = createHash("sha256").update(b).digest();
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+async function verifyGoogleIdToken(token: string): Promise<{ email?: string } | null> {
+  try {
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(5_000) }
+    );
+    if (!res.ok) return null;
+    const body = (await res.json()) as { email?: string; email_verified?: string; exp?: string };
+    if (body.email_verified !== "true" || !body.email) return null;
+    const exp = Number(body.exp || 0);
+    if (!exp || exp * 1000 < Date.now()) return null;
+    return { email: body.email };
+  } catch {
+    return null;
+  }
+}
+
+async function internalAuth(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  const secret = process.env.INGEST_SECRET || "";
+  const allowlist = (process.env.INGEST_OIDC_EMAILS || "")
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (!secret && allowlist.length === 0) {
+    res.status(503).json({
+      error: "INGEST_DISABLED",
+      message: "수집 파이프라인이 설정되지 않았습니다 (INGEST_SECRET 또는 INGEST_OIDC_EMAILS 필요).",
+    });
+    return;
+  }
+
+  const headerSecret = req.get("x-ingest-secret") || "";
+  if (secret && headerSecret && safeEqual(headerSecret, secret)) {
+    next();
+    return;
+  }
+
+  const authorization = req.get("authorization") || "";
+  const bearer = authorization.toLowerCase().startsWith("bearer ")
+    ? authorization.slice(7).trim()
+    : "";
+  if (bearer && allowlist.length) {
+    const info = await verifyGoogleIdToken(bearer);
+    if (info?.email && allowlist.includes(info.email.toLowerCase())) {
+      next();
+      return;
+    }
+  }
+
+  res.status(401).json({ error: "UNAUTHORIZED", message: "수집 엔드포인트는 인증이 필요합니다." });
+}
+
 const VIEW_PATHS = new Set([
   "submit",
   "compare",
@@ -275,6 +362,9 @@ type MatchedRoute =
   | { kind: "product"; id: string; lang: UILanguage }
   | { kind: "view"; view: string; lang: UILanguage }
   | { kind: "gtin"; gtin: string; lang: UILanguage }
+  | { kind: "recallIndex"; lang: UILanguage }
+  | { kind: "recallDetail"; id: string; lang: UILanguage }
+  | { kind: "recallHub"; hub: "brand" | "model"; key: string; lang: UILanguage }
   | null;
 
 function languageOf(pathname: string, search: string): UILanguage {
@@ -307,6 +397,13 @@ function matchRoute(pathname: string, search: string): MatchedRoute {
   if (segments.length === 0) return { kind: "view", view: "catalog", lang };
   if (segments[0] === "p" && segments[1]) return { kind: "product", id: segments[1], lang };
   if (segments[0] === "01" && segments[1]) return { kind: "gtin", gtin: segments[1], lang };
+  if (segments[0] === "recall") {
+    if (!segments[1]) return { kind: "recallIndex", lang };
+    if ((segments[1] === "brand" || segments[1] === "model") && segments[2]) {
+      return { kind: "recallHub", hub: segments[1], key: segments[2], lang };
+    }
+    return { kind: "recallDetail", id: segments[1], lang };
+  }
   if (segments.length === 1 && VIEW_PATHS.has(segments[0])) {
     return { kind: "view", view: segments[0], lang };
   }
@@ -346,9 +443,18 @@ async function startServer() {
 
   app.get("/sitemap.xml", async (req, res) => {
     const catalog = await resolveCatalog();
+    // Recall pages are part of the crawl surface only when records exist, so a
+    // datastore outage cannot publish thousands of 404 URLs.
+    const token = await serviceToken();
+    const recalls = token ? (await listRecallDocuments(token, 300)).map((row) => row.record) : [];
     res.header("Content-Type", "application/xml; charset=utf-8");
     res.header("Cache-Control", "public, max-age=600");
-    res.send(buildSitemap(catalog, CANONICAL_ORIGIN, { baseUrl: seoBaseUrl(req) }));
+    res.send(
+      buildSitemap(catalog, CANONICAL_ORIGIN, {
+        baseUrl: seoBaseUrl(req),
+        recallEntries: recalls.length ? recallSitemapEntries(recalls) : [],
+      })
+    );
   });
 
   // Internal AI Studio export documents were published by mistake; answer 410 for
@@ -443,7 +549,11 @@ async function startServer() {
     }
   });
 
-  app.get("/api/products/schema", (_req, res) => {
+  app.get("/api/products/schema", async (_req, res) => {
+    // The catalogue is seeds + community records, so the count and the id list are
+    // read from the same place the pages are rendered from (was 23 against 27
+    // live dossiers: the four records added later were missing from this answer).
+    const catalog = await resolveCatalog();
     res.setHeader("Cache-Control", "public, max-age=600");
     res.json({
       schemaVersion: "2.1",
@@ -451,8 +561,10 @@ async function startServer() {
       licenseScopeKo: LICENCE_SCOPE_KO,
       licenseScopeEn: LICENCE_SCOPE_EN,
       commercialUse: "No advertising, no checkout, no paid placement; free to read without an account.",
-      pilotProductCount: SEED_PRODUCT_IDS.length,
-      productIds: SEED_PRODUCT_IDS,
+      pilotProductCount: catalog.length,
+      productIds: catalog.map((product) => product.id),
+      recoveryProductCount: catalog.length,
+      recallCount: catalog.reduce((total, product) => total + (product.recalls?.length || 0), 0),
       languages: UI_LANGUAGES,
       aiTranslationLanguages: AI_TRANSLATION_LANGUAGES,
       endpoints: {
@@ -462,6 +574,9 @@ async function startServer() {
         lookup: "/api/products/lookup",
         register: "/api/products/register",
         gtin: "/api/gtin/{gtin}",
+        recallList: "/api/recalls",
+        recall: "/api/recalls/{recallId}",
+        recallPages: "/recall · /recall/{recallId} · /recall/brand/{brand} · /recall/model/{model}",
         sitemap: "/sitemap.xml",
       },
       generatedAt: new Date().toISOString(),
@@ -519,6 +634,155 @@ async function startServer() {
     }
     res.setHeader("Cache-Control", "public, max-age=300");
     res.json({ schemaVersion: "2.1", gtin: req.params.gtin, product });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2c. Recall records (public read of the collect-ed safety data)
+  // ---------------------------------------------------------------------------
+  // Firestore rules keep `recalls` closed to browsers; this route is the only
+  // reader, and it answers with the same normalized record the page renders.
+  app.get("/api/recalls", async (req, res) => {
+    const token = await serviceToken();
+    if (!token) {
+      res.setHeader("Cache-Control", "no-store");
+      res.status(503).json({
+        error: "RECALL_STORE_UNAVAILABLE",
+        message: "리콜 저장소를 읽을 수 없습니다. 리콜 페이지는 해당 배포에서만 사용할 수 있습니다.",
+      });
+      return;
+    }
+    const limitRaw = Number(req.query.limit);
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 300) : 100;
+    const rows = await listRecallDocuments(token, 300);
+    let records = rows.map((row) => row.record);
+
+    const q = String(req.query.q || "").trim().toLowerCase();
+    const source = String(req.query.source || "").trim();
+    const brand = String(req.query.brand || "").trim();
+    const model = String(req.query.model || "").trim().toUpperCase();
+    const gtin = String(req.query.gtin || "").replace(/\D/g, "");
+    const productId = String(req.query.productId || "").trim();
+    const risk = String(req.query.risk || "").trim().toLowerCase();
+
+    if (source) records = records.filter((record) => record.source === source);
+    if (brand) records = records.filter((record) => slugKey(record.product.brand || "") === slugKey(brand));
+    if (model) records = records.filter((record) => (record.product.model || "").toUpperCase() === model);
+    if (gtin) records = records.filter((record) => record.product.barcode === gtin);
+    if (productId) records = records.filter((record) => record.match.dossierId === productId);
+    if (risk) records = records.filter((record) => record.hazard.riskTypes.join(" ").toLowerCase().includes(risk));
+    if (q) {
+      records = records.filter((record) =>
+        [
+          record.title,
+          record.summary,
+          record.product.name,
+          record.product.nameOriginal || "",
+          record.product.brand || "",
+          record.product.model || "",
+          record.product.barcode || "",
+          record.sourceRecordId,
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(q)
+      );
+    }
+
+    res.setHeader("Cache-Control", "public, max-age=120");
+    res.json({
+      schemaVersion: "1.0",
+      license: "Recall facts restated from the publishing authority; original text remains with the source. 82SHOPS summaries and translations are CC BY-SA 4.0.",
+      total: records.length,
+      limit,
+      recalls: records.slice(0, limit),
+      generatedAt: new Date().toISOString(),
+    });
+  });
+
+  app.get("/api/recalls/:id", async (req, res) => {
+    const token = await serviceToken();
+    if (!token) {
+      res.status(503).json({ error: "RECALL_STORE_UNAVAILABLE", message: "리콜 저장소를 읽을 수 없습니다." });
+      return;
+    }
+    const record = await getRecallDocument(token, req.params.id);
+    if (!record) {
+      res.status(404).json({
+        error: "RECALL_NOT_FOUND",
+        message: "No recall is published under this identifier.",
+        suggest: "/api/recalls",
+      });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json({ schemaVersion: "1.0", recall: record });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2d. Internal ingest endpoints (protected; never crawled, never in the sitemap)
+  // ---------------------------------------------------------------------------
+  app.post("/internal/ingest", internalAuth, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const sourceRaw = String(req.query.source || req.body?.source || "all");
+    const allowed = ["all", ...RECALL_SOURCES];
+    if (!allowed.includes(sourceRaw)) {
+      res.status(400).json({ error: "INVALID_SOURCE", message: `source must be one of: ${allowed.join(", ")}` });
+      return;
+    }
+    const flag = String(req.query.dryRun ?? req.body?.dryRun ?? "");
+    const dryRun = ["1", "true", "yes"].includes(flag.toLowerCase());
+    const days = Number(req.query.days ?? req.body?.days) || 7;
+    const limitRaw = Number(req.query.limit ?? req.body?.limit);
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : undefined;
+
+    try {
+      const report = await runIngest({
+        source: sourceRaw as RecallSourceId | "all",
+        dryRun,
+        days,
+        limit,
+      });
+      const failed = !dryRun && !report.sourceTokenPresent;
+      res.status(failed ? 503 : 200).json(report);
+    } catch (error) {
+      res.status(500).json({ error: "INGEST_FAILED", message: (error as Error).message });
+    }
+  });
+
+  app.get("/internal/ingest/status", internalAuth, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const probe = await probeStore();
+    const token = await serviceToken();
+    const sources: Record<string, unknown> = {};
+    if (token) {
+      for (const source of RECALL_SOURCES) {
+        sources[source] = await readIngestState(token, source);
+      }
+    }
+    const rows = token ? await listRecallDocuments(token, 300) : [];
+    const records = rows.map((row) => row.record);
+    res.json({
+      storage: { serviceAccountToken: probe.token, recallsCollectionStatus: probe.status },
+      sources,
+      counts: {
+        recalls: records.length,
+        matched: records.filter((record) => record.match.state === "matched").length,
+        probable: records.filter((record) => record.match.state === "probable").length,
+        unmatched: records.filter((record) => record.match.state === "unmatched").length,
+        translated: records.filter((record) => Object.keys(record.translations || {}).length > 0).length,
+        bySource: RECALL_SOURCES.reduce<Record<string, number>>((acc, source) => {
+          acc[source] = records.filter((record) => record.source === source).length;
+          return acc;
+        }, {}),
+      },
+      newest: records.slice(0, 3).map((record) => ({
+        recallId: record.recallId,
+        publishedAt: record.publishedAt,
+        title: record.title,
+        matchState: record.match.state,
+      })),
+      generatedAt: new Date().toISOString(),
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -1412,6 +1676,56 @@ Strict OSINT Rules:
       return;
     }
 
+    if (route.kind === "recallIndex") {
+      const token = await serviceToken();
+      const records = token ? (await listRecallDocuments(token, 300)).map((row) => row.record) : [];
+      await sendHtml(req, res, recallIndexMeta(records, route.lang, CANONICAL_ORIGIN));
+      return;
+    }
+
+    if (route.kind === "recallHub") {
+      const token = await serviceToken();
+      const all = token ? (await listRecallDocuments(token, 300)).map((row) => row.record) : [];
+      const key = slugKey(route.key);
+      const filtered = all.filter((record) =>
+        route.hub === "brand"
+          ? slugKey(record.product.brand || "") === key
+          : slugKey(record.product.model || "") === key
+      );
+      await sendHtml(
+        req,
+        res,
+        recallHubMeta(route.hub, route.key, filtered, route.lang, CANONICAL_ORIGIN)
+      );
+      return;
+    }
+
+    if (route.kind === "recallDetail") {
+      const token = await serviceToken();
+      const record = token ? await getRecallDocument(token, route.id) : null;
+      if (!record) {
+        res.status(404);
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.send(renderNotFoundPage(route.lang, CANONICAL_ORIGIN));
+        return;
+      }
+      // Related alerts are found from the same 300 newest records the index uses:
+      // no extra composite index, and a crawler gets real internal links.
+      const others = token
+        ? (await listRecallDocuments(token, 300))
+            .map((row) => row.record)
+            .filter(
+              (item) =>
+                item.recallId !== record.recallId &&
+                ((record.product.brand && slugKey(item.product.brand || "") === slugKey(record.product.brand)) ||
+                  (record.product.model && slugKey(item.product.model || "") === slugKey(record.product.model)))
+            )
+        : [];
+      await sendHtml(req, res, recallPageMeta(record, route.lang, CANONICAL_ORIGIN, others));
+      return;
+    }
+
     if (route.kind === "product") {
       const product: ProductDossier | null = await resolveProduct(route.id);
       if (!product) {
@@ -1438,7 +1752,20 @@ Strict OSINT Rules:
           };
         }
       }
-      await sendHtml(req, res, productPageMeta(product, route.lang, CANONICAL_ORIGIN, localized));
+      await sendHtml(
+        req,
+        res,
+        productPageMeta(product, route.lang, CANONICAL_ORIGIN, localized, {
+          recalls: (product.recalls || []).map((entry) => ({
+            recallId: entry.recallId,
+            headline: entry.headline,
+            publishedAt: entry.publishedAt,
+            matchState: entry.matchState,
+            sourceUrl: entry.sourceUrl,
+            riskLevel: entry.riskLevel,
+          })),
+        })
+      );
       return;
     }
 

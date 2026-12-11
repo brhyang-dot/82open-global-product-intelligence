@@ -30,6 +30,7 @@ export default function TopBar({
 
   const navItems: { id: AppView; label: string }[] = [
     { id: 'catalog', label: t.navCatalog },
+    { id: 'recall', label: t.navRecall },
     { id: 'submit', label: t.navSubmit },
     {
       id: 'compare',

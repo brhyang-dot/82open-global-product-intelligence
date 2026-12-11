@@ -51,7 +51,7 @@ function decodeValue(value: RestValue | undefined | null): unknown {
   return null;
 }
 
-function decodeFields(fields: Record<string, RestValue>): Record<string, unknown> {
+export function decodeFields(fields: Record<string, RestValue>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(fields || {})) {
     out[key] = decodeValue(value);
@@ -80,7 +80,7 @@ function encodeValue(value: unknown): RestValue {
   return { nullValue: null };
 }
 
-function encodeFields(record: Record<string, unknown>): Record<string, RestValue> {
+export function encodeFields(record: Record<string, unknown>): Record<string, RestValue> {
   const fields: Record<string, RestValue> = {};
   for (const [k, v] of Object.entries(record)) {
     if (v === undefined) continue;
@@ -214,7 +214,20 @@ export async function resolveCatalog(): Promise<ProductDossier[]> {
   const merged = new Map<string, ProductDossier>();
   for (const seed of SEED_PRODUCTS) merged.set(seed.id, seed);
   for (const remote of await fetchPublicProducts()) {
-    if (merged.has(remote.id)) continue; // reserved seed ID: never overwritten
+    const seed = merged.get(remote.id);
+    if (seed) {
+      // Reserved seed ID: never overwritten, but the recall summary the ingest
+      // pipeline patched onto the Firestore copy is carried onto the seed view.
+      if (remote.recalls?.length) {
+        merged.set(remote.id, {
+          ...seed,
+          recalls: remote.recalls,
+          recallCount: remote.recallCount,
+          lastRecallSyncAt: remote.lastRecallSyncAt,
+        });
+      }
+      continue;
+    }
     merged.set(remote.id, remote);
   }
   return Array.from(merged.values());

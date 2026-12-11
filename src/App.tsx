@@ -68,6 +68,7 @@ import MethodologyView from './components/MethodologyView';
 import KnowledgeView, { KnowledgeSection } from './components/KnowledgeView';
 import LegalView, { type LegalKind } from './components/LegalView';
 import AdminReviewView from './components/AdminReviewView';
+import RecallView from './components/RecallView';
 import type { AppView } from './types';
 import type { VoiceErrorCode } from './speech/browserSpeech';
 
@@ -103,6 +104,10 @@ export default function App() {
   const [lang, setLang] = useState<UILanguage>(initial.lang);
   const [activeView, setActiveView] = useState<AppView>(initial.view);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(initial.productId);
+  const [selectedRecallId, setSelectedRecallId] = useState<string | null>(initial.recallId ?? null);
+  const [recallHub, setRecallHub] = useState<{ kind: 'brand' | 'model'; key: string } | null>(
+    initial.recallHub ?? null
+  );
   const [searchQuery, setSearchQuery] = useState<string>(initial.q);
   const [searchDraft, setSearchDraft] = useState<string>(initial.q);
   const [selectedCategory, setSelectedCategory] = useState<'all' | ProductCategory>('all');
@@ -138,6 +143,8 @@ export default function App() {
       setLang(next.lang);
       setActiveView(next.view);
       setSelectedProductId(next.productId);
+      setSelectedRecallId(next.recallId ?? null);
+      setRecallHub(next.recallHub ?? null);
       setSearchQuery(next.q);
       setSearchDraft(next.q);
       if (typeof window !== 'undefined') {
@@ -168,6 +175,8 @@ export default function App() {
       setLang(next.lang);
       setActiveView(next.view);
       setSelectedProductId(next.productId);
+      setSelectedRecallId(next.recallId ?? null);
+      setRecallHub(next.recallHub ?? null);
       setSearchQuery(next.q);
       setSearchDraft(next.q);
     };
@@ -646,6 +655,8 @@ export default function App() {
       view: activeView,
       productId: selectedProductId,
       q: searchQuery,
+      recallId: selectedRecallId,
+      recallHub,
     });
     window.location.assign(target);
   };
@@ -724,6 +735,24 @@ export default function App() {
             reports={firestoreReports}
             onSignIn={handleSignIn}
             onNavigate={handleNavigate}
+          />
+        ) : activeView === 'recall' ? (
+          <RecallView
+            lang={lang}
+            recallId={selectedRecallId}
+            hub={recallHub}
+            onOpenRecall={(recallId) =>
+              go({ lang, view: 'recall', productId: null, q: '', recallId, recallHub: null })
+            }
+            onOpenHub={(kind, key) => {
+              go({ lang, view: 'recall', productId: null, q: '', recallId: null, recallHub: { kind, key } });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenDossier={(productId) => handleOpenProduct(productId)}
+            onBack={() => {
+              go({ lang, view: 'recall', productId: null, q: '', recallId: null, recallHub: null });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
         ) : activeView === 'notfound' ? (
           <div className="max-w-2xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">

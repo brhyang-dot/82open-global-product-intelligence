@@ -24,6 +24,10 @@ export interface RouteState {
   view: AppView;
   productId: string | null;
   q: string;
+  /** `/recall/:id` — one recall notice. */
+  recallId?: string | null;
+  /** `/recall/brand/:key` and `/recall/model/:key` — brand and model hubs. */
+  recallHub?: { kind: 'brand' | 'model'; key: string } | null;
 }
 
 const VIEW_SEGMENTS: Record<string, AppView> = {
@@ -97,6 +101,21 @@ export function parseRoute(pathname: string, search: string): RouteState {
     return { lang, view: 'catalog', productId: rest[1], q };
   }
 
+  // Recall family: /recall, /recall/:id, /recall/brand/:key, /recall/model/:key
+  if (rest[0] === 'recall') {
+    if ((rest[1] === 'brand' || rest[1] === 'model') && rest[2]) {
+      return {
+        lang,
+        view: 'recall',
+        productId: null,
+        q,
+        recallId: null,
+        recallHub: { kind: rest[1], key: rest[2] },
+      };
+    }
+    return { lang, view: 'recall', productId: null, q, recallId: rest[1] || null, recallHub: null };
+  }
+
   // /01/{gtin}: the server answers with a 301 to the dossier. If JavaScript
   // routing ever sees it first, fall back to a catalog search on that barcode.
   if (rest[0] === '01' && rest[1]) {
@@ -130,8 +149,37 @@ export function searchPath(q: string, lang: UILanguage = DEFAULT_LANGUAGE): stri
 /** Full path for a route state, used for history.pushState and anchor hrefs. */
 export function routePath(state: RouteState): string {
   if (state.productId) return productPath(state.productId, state.lang);
+  if (state.view === 'recall') {
+    const prefix = langPrefix(state.lang);
+    if (state.recallHub) {
+      return `${prefix}/recall/${state.recallHub.kind}/${encodeURIComponent(state.recallHub.key)}`;
+    }
+    if (state.recallId) return `${prefix}/recall/${encodeURIComponent(state.recallId)}`;
+    return `${prefix}/recall`;
+  }
   if (state.view === 'catalog') return searchPath(state.q, state.lang);
   return viewPath(state.view, state.lang);
+}
+
+/** `/recall/:id` in the active language. */
+export function recallPath(recallId: string, lang: UILanguage = DEFAULT_LANGUAGE): string {
+  return `${langPrefix(lang)}/recall/${encodeURIComponent(recallId)}`;
+}
+
+/** `/recall/brand/:key` or `/recall/model/:key`. */
+export function recallHubPath(kind: 'brand' | 'model', key: string, lang: UILanguage = DEFAULT_LANGUAGE): string {
+  return `${langPrefix(lang)}/recall/${kind}/${encodeURIComponent(key)}`;
+}
+
+/** URL-safe brand/model key, identical to the server's slugKey(). */
+export function recallKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9가-힣]+/gi, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80);
 }
 
 /** Canonical, shareable product URL on the public domain (never the run.app host). */
