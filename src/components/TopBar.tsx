@@ -5,6 +5,7 @@ import { UI_COPY, msg } from '../i18n/translations';
 import { PRODUCT_VISUALS } from '../data/productAssets';
 import { viewPath } from '../router';
 import LanguageSwitcher from './LanguageSwitcher';
+import { SITE_BRAND } from '../data/siteConfig';
 
 export type { AppView };
 
@@ -59,7 +60,7 @@ export default function TopBar({
             height={30}
             className="w-[30px] h-[30px] rounded-md object-contain shrink-0"
           />
-          <span>82SHOPS</span>
+          <span>{SITE_BRAND}</span>
         </a>
 
         {/* Zone 2: 4 concise single-line text navigation links (real paths, crawlable) */}

@@ -10,10 +10,10 @@
       title, description, canonical, hreflang, Open Graph and schema.org JSON-LD.
       The tags below are the static fallback for the catalog home.
     -->
-    <title>82SHOPS — 세계의 제품 지식, 누구나 자기 언어로 | Open Global Product Intelligence</title>
-    <meta name="title" content="82SHOPS — 세계의 제품 지식, 누구나 자기 언어로" />
+    <title>82OPEN — 세계의 제품 지식, 누구나 자기 언어로 | Open Global Product Intelligence</title>
+    <meta name="title" content="82OPEN — 세계의 제품 지식, 누구나 자기 언어로" />
     <meta name="description" content="제조사에 종속되지 않은 공익형 제품 지식망. 모델번호·GTIN으로 공식 사양, 원문 매뉴얼 링크, 호환 모델, 다국어 요약을 회원가입·광고 없이 무료로 확인하세요. 메타데이터는 CC BY-SA 4.0으로 공개됩니다." />
-    <meta name="keywords" content="82SHOPS, Open Product Intelligence, 제품 매뉴얼, 기술 사양서, 모델번호 검색, 부품 호환성, 다국어 매뉴얼, 제품 OSINT, industrial datasheet, product manual" />
+    <meta name="keywords" content="82OPEN, Open Product Intelligence, 제품 매뉴얼, 기술 사양서, 모델번호 검색, 부품 호환성, 다국어 매뉴얼, 제품 OSINT, industrial datasheet, product manual" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="rights" content="Metadata &amp; summaries CC BY-SA 4.0; original manuals remain with their manufacturers." />
     <link rel="canonical" href="https://portal.82shops.com/" />
@@ -28,9 +28,9 @@
 
     <!-- Open Graph / Social -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="82SHOPS Open Global Product Intelligence" />
+    <meta property="og:site_name" content="82OPEN — Global Product Intelligence" />
     <meta property="og:url" content="https://portal.82shops.com/" />
-    <meta property="og:title" content="82SHOPS — 세계의 제품 지식, 누구나 자기 언어로" />
+    <meta property="og:title" content="82OPEN — 세계의 제품 지식, 누구나 자기 언어로" />
     <meta property="og:description" content="공익형 글로벌 제품 지식망. 공식 사양·원문 매뉴얼 링크·호환 모델을 회원가입 없이 무료로." />
     <meta property="og:locale" content="ko_KR" />
     <meta property="og:image" content="https://portal.82shops.com/og-image.png" />
@@ -40,7 +40,7 @@
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://portal.82shops.com/og-image.png" />
-    <meta name="twitter:title" content="82SHOPS — Open Global Product Intelligence" />
+    <meta name="twitter:title" content="82OPEN — Open Global Product Intelligence" />
     <meta name="twitter:description" content="세계의 제품 지식을, 누구나 자기 언어로. 광고 없는 공익형 제품 지식망." />
     <!--SEO:END-->
 
@@ -50,7 +50,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <meta name="application-name" content="82SHOPS Open Global Product Intelligence" />
+    <meta name="application-name" content="82OPEN — Global Product Intelligence" />
 
     <!-- Fonts: Plus Jakarta Sans (Display) + DM Sans (Body) + IBM Plex Mono (Tabular Technical Data) + Noto Sans KR -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -72,8 +72,14 @@
     </script>
   </head>
   <body class="bg-[#F8FAFC] text-[#0F172A] antialiased">
-    <div id="root"></div>
-    <!--APPFALLBACK-->
+    <!--
+      The server writes the page's own readable HTML (headline, facts, links) into
+      this element. The browser app then replaces it, so a reader sees one page and
+      a crawler or a browser without JavaScript sees the facts instead of an empty
+      shell. Keeping it inside #root is what prevents the old duplicate mount, where
+      the index server block rendered again below the app's footer.
+    -->
+    <div id="root"><!--APPFALLBACK--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

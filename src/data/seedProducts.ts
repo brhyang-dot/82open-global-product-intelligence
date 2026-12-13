@@ -1,7 +1,7 @@
 import { ProductDossier } from '../types';
 
 /**
- * 82SHOPS open product dossiers (23 curated records: 17 industrial/technical
+ * 82OPEN open product dossiers (23 curated records: 17 industrial/technical
  * pilot entries plus 6 everyday IT, digital and home-appliance models).
  *
  * This file is the single source of truth shared by the browser bundle and the
@@ -127,9 +127,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       }
     ],
     "imageUrl": "/media/product-omron-sensor.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (M12 Proximity Sensor)",
+    "imageAttribution": "82OPEN Reference Studio Render (M12 Proximity Sensor)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -246,9 +246,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       }
     ],
     "imageUrl": "/images/products/sony-wh-1000xm5.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Over-ear Headphones)",
+    "imageAttribution": "82OPEN Reference Studio Render (Over-ear Headphones)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -368,9 +368,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       }
     ],
     "imageUrl": "/media/product-fluke-multimeter.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Digital Multimeter)",
+    "imageAttribution": "82OPEN Reference Studio Render (Digital Multimeter)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -486,9 +486,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       }
     ],
     "imageUrl": "/images/products/dyson-v15-detect.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Cordless Stick Vacuum)",
+    "imageAttribution": "82OPEN Reference Studio Render (Cordless Stick Vacuum)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -589,9 +589,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "skf-6205-2rsh"
     ],
     "imageUrl": "/media/product-makita-drill.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Brushless Hammer Drill)",
+    "imageAttribution": "82OPEN Reference Studio Render (Brushless Hammer Drill)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -707,9 +707,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       }
     ],
     "imageUrl": "/images/products/samsung-t7-ssd-1tb.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Portable SSD)",
+    "imageAttribution": "82OPEN Reference Studio Render (Portable SSD)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -809,9 +809,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "meanwell-lrs-350-24"
     ],
     "imageUrl": "/media/product-skf-bearing.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (6205-2RSH Ball Bearing)",
+    "imageAttribution": "82OPEN Reference Studio Render (6205-2RSH Ball Bearing)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -927,9 +927,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       }
     ],
     "imageUrl": "/images/products/roborock-s8-pro-ultra.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Robot Vacuum & Dock)",
+    "imageAttribution": "82OPEN Reference Studio Render (Robot Vacuum & Dock)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -1013,10 +1013,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "mitsubishi-fr-e800"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/smc-sy5120-5lzd-01.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (5-Port Solenoid Valve)"
+    "imageAttribution": "82OPEN Reference Studio Render (5-Port Solenoid Valve)"
   },
   {
     "id": "logitech-mx-master-3s",
@@ -1115,9 +1115,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       }
     ],
     "imageUrl": "/images/products/logitech-mx-master-3s.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Wireless Mouse)",
+    "imageAttribution": "82OPEN Reference Studio Render (Wireless Mouse)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -1202,10 +1202,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "smc-sy5120-5lzd-01"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/siemens-logo8-24rce.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Logic Module PLC)"
+    "imageAttribution": "82OPEN Reference Studio Render (Logic Module PLC)"
   },
   {
     "id": "anker-735-charger-65w",
@@ -1320,9 +1320,9 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       }
     ],
     "imageUrl": "/images/products/anker-735-charger-65w.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (GaN Wall Charger)",
+    "imageAttribution": "82OPEN Reference Studio Render (GaN Wall Charger)",
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true
   },
   {
@@ -1409,10 +1409,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "fluke-87v-multimeter"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/mitsubishi-fr-e800.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Compact Inverter VFD)"
+    "imageAttribution": "82OPEN Reference Studio Render (Compact Inverter VFD)"
   },
   {
     "id": "bosch-gll-3-80-cg",
@@ -1488,10 +1488,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "hilti-te-6-a22"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/bosch-gll-3-80-cg.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Line Laser Level)"
+    "imageAttribution": "82OPEN Reference Studio Render (Line Laser Level)"
   },
   {
     "id": "keyence-iv3-g500ca",
@@ -1566,10 +1566,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "siemens-logo8-24rce"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/keyence-iv3-g500ca.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (AI Vision Sensor Head)"
+    "imageAttribution": "82OPEN Reference Studio Render (AI Vision Sensor Head)"
   },
   {
     "id": "keysight-dsox1204g",
@@ -1644,10 +1644,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "fluke-87v-multimeter"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/keysight-dsox1204g.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Bench Oscilloscope)"
+    "imageAttribution": "82OPEN Reference Studio Render (Bench Oscilloscope)"
   },
   {
     "id": "rigol-ds1054z",
@@ -1722,10 +1722,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "fluke-87v-multimeter"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/rigol-ds1054z.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Bench Oscilloscope)"
+    "imageAttribution": "82OPEN Reference Studio Render (Bench Oscilloscope)"
   },
   {
     "id": "meanwell-lrs-350-24",
@@ -1809,10 +1809,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "noctua-nf-a12x25-pwm"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/meanwell-lrs-350-24.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Enclosed Switching PSU)"
+    "imageAttribution": "82OPEN Reference Studio Render (Enclosed Switching PSU)"
   },
   {
     "id": "milwaukee-m18-fmtiw2f12",
@@ -1888,10 +1888,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "hilti-te-6-a22"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/milwaukee-m18-fmtiw2f12.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (Cordless Impact Wrench)"
+    "imageAttribution": "82OPEN Reference Studio Render (Cordless Impact Wrench)"
   },
   {
     "id": "hilti-te-6-a22",
@@ -1966,10 +1966,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "bosch-gll-3-80-cg"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/hilti-te-6-a22.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (SDS Plus Rotary Hammer)"
+    "imageAttribution": "82OPEN Reference Studio Render (SDS Plus Rotary Hammer)"
   },
   {
     "id": "noctua-nf-a12x25-pwm",
@@ -2052,10 +2052,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "skf-6205-2rsh"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/noctua-nf-a12x25-pwm.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (120 mm Cooling Fan)"
+    "imageAttribution": "82OPEN Reference Studio Render (120 mm Cooling Fan)"
   },
   {
     "id": "skf-6205-2z",
@@ -2131,10 +2131,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "makita-dhp486z-drill"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/skf-6205-2z.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (6205-2Z Shielded Bearing)"
+    "imageAttribution": "82OPEN Reference Studio Render (6205-2Z Shielded Bearing)"
   },
   {
     "id": "omron-e2e-x3d1-n",
@@ -2202,10 +2202,10 @@ export const SEED_PRODUCTS: ProductDossier[] = [
       "smc-sy5120-5lzd-01"
     ],
     "contributorId": "seed-curator",
-    "contributorName": "82SHOPS Pilot Research",
+    "contributorName": "82OPEN Pilot Research",
     "isSeed": true,
     "imageUrl": "/images/products/omron-e2e-x3d1-n.jpg",
-    "imageAttribution": "82SHOPS Reference Studio Render (M12 Unshielded Sensor)"
+    "imageAttribution": "82OPEN Reference Studio Render (M12 Unshielded Sensor)"
   }
 ];
 

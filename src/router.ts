@@ -1,5 +1,5 @@
 /**
- * Real-path routing for 82SHOPS Open Product Intelligence.
+ * Real-path routing for 82OPEN Open Product Intelligence.
  *
  * The app used to live entirely behind `?view=` / `?product=` query strings,
  * which meant every product shared one URL for search engines. Every view now

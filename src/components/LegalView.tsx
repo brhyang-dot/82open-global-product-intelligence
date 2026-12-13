@@ -150,9 +150,9 @@ const TERMS_KO: Section[] = [
   {
     heading: '1. 콘텐츠의 권리 범위',
     list: [
-      `82SHOPS가 작성한 서지 메타데이터, 요약, AI 번역 초안: ${LICENCE_NAME} (${LICENCE_URL}) — 출처(82SHOPS, portal.82shops.com)를 밝히면 재사용할 수 있습니다.`,
+      `82OPEN가 작성한 서지 메타데이터, 요약, AI 번역 초안: ${LICENCE_NAME} (${LICENCE_URL}) — 출처(82OPEN, portal.82shops.com)를 밝히면 재사용할 수 있습니다.`,
       '제조사의 매뉴얼·사양서 PDF 원문: 저작권은 각 제조사에 있습니다. 이 사이트는 원문을 복제·재배포하지 않고 원문 링크만 제공합니다.',
-      '제조사 상표·제품 이미지·디자인: 각 권리자에게 있습니다. 제품 이미지는 82SHOPS가 자체 제작한 참조 렌더이며 실물 사진이 아닙니다.',
+      '제조사 상표·제품 이미지·디자인: 각 권리자에게 있습니다. 제품 이미지는 82OPEN가 자체 제작한 참조 렌더이며 실물 사진이 아닙니다.',
     ],
   },
   {
@@ -197,7 +197,7 @@ const TERMS_EN: Section[] = [
   {
     heading: '1. What is licensed and what is not',
     list: [
-      `Bibliographic metadata, summaries and AI translation drafts authored by 82SHOPS: ${LICENCE_NAME} (${LICENCE_URL}) with attribution to 82SHOPS / portal.82shops.com.`,
+      `Bibliographic metadata, summaries and AI translation drafts authored by 82OPEN: ${LICENCE_NAME} (${LICENCE_URL}) with attribution to 82OPEN / portal.82shops.com.`,
       'Manufacturer manuals and datasheet PDFs: copyright remains with each manufacturer. This site links to them and never reproduces or redistributes them.',
       'Trademarks, manufacturer photography and designs remain with their owners. Product images here are in-house reference renders, not photographs.',
     ],
@@ -272,7 +272,7 @@ const RIGHTS_KO: Section[] = [
   {
     heading: '4. 이미지에 대한 안내',
     body: [
-      '제품 이미지는 82SHOPS가 자체 제작한 참조 렌더입니다. 제조사 로고·포장·실물 사진을 사용하지 않으며, 상표권은 각 제조사에 있습니다. 실물과 다른 부분이 있다면 알려 주시면 즉시 수정합니다.',
+      '제품 이미지는 82OPEN가 자체 제작한 참조 렌더입니다. 제조사 로고·포장·실물 사진을 사용하지 않으며, 상표권은 각 제조사에 있습니다. 실물과 다른 부분이 있다면 알려 주시면 즉시 수정합니다.',
     ],
   },
   {
@@ -319,7 +319,7 @@ const RIGHTS_EN: Section[] = [
   {
     heading: '4. About the images',
     body: [
-      'Product images are in-house 82SHOPS reference renders. No manufacturer logos, packaging or photographs are used; trademarks remain with each manufacturer. Tell us if a render misrepresents a product and we will correct it.',
+      'Product images are in-house 82OPEN reference renders. No manufacturer logos, packaging or photographs are used; trademarks remain with each manufacturer. Tell us if a render misrepresents a product and we will correct it.',
     ],
   },
   {
@@ -413,8 +413,8 @@ export default function LegalView({ kind, lang, onBack, onNavigate }: LegalViewP
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
         <p className="text-sm text-slate-600 leading-relaxed">
           {ko
-            ? '82SHOPS는 제조사에 종속되지 않은 제품 지식 참조 서비스입니다. 아래 원칙과 절차는 사이트의 UI·메타데이터·API에 동일하게 적용됩니다.'
-            : '82SHOPS is an independent product reference service. The principles and processes below apply equally to the UI, the metadata and the open API.'}
+            ? '82OPEN는 제조사에 종속되지 않은 제품 지식 참조 서비스입니다. 아래 원칙과 절차는 사이트의 UI·메타데이터·API에 동일하게 적용됩니다.'
+            : '82OPEN is an independent product reference service. The principles and processes below apply equally to the UI, the metadata and the open API.'}
         </p>
       </header>
 

@@ -8,7 +8,7 @@
  */
 
 const USER_AGENT =
-  'Mozilla/5.0 (compatible; 82SHOPS-RecallIngest/1.0; +https://portal.82shops.com/methodology)';
+  'Mozilla/5.0 (compatible; 82OPEN-RecallIngest/1.0; +https://portal.82shops.com/methodology)';
 
 export interface FetchTextResult {
   ok: boolean;

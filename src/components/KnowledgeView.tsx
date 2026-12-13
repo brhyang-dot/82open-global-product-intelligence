@@ -195,8 +195,8 @@ export default function KnowledgeView({
         <div className="space-y-3">
           <div className="text-xs font-semibold text-blue-700 tracking-wide">
             {lang === 'ko'
-              ? '82SHOPS Knowledge Base · 교육 및 실무 가이드'
-              : '82SHOPS Knowledge Base · Educational Field Guide'}
+              ? '82OPEN Knowledge Base · 교육 및 실무 가이드'
+              : '82OPEN Knowledge Base · Educational Field Guide'}
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 text-balance max-w-3xl">
             {lang === 'ko'

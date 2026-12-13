@@ -49,6 +49,12 @@ export interface RecallCopy {
   onProductVerify: string;
   onProductMore: string;
   dossierLink: string;
+  /** Heading above the facet links on the recall index. */
+  filterTitle: string;
+  pageLabel: string;
+  totalLabel: string;
+  previousLabel: string;
+  nextLabel: string;
 }
 
 export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
@@ -83,7 +89,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       '제조사 또는 판매처가 공지한 조치(회수·교환·환불·수리)를 따르세요. 이 사이트는 원문에 적힌 조치만 정리하며, 임의로 안전하다고 판단하지 않습니다.',
     faqQ3: '이 페이지의 정보 출처는 어디인가요?',
     faqA3:
-      '각 리콜은 공표 기관의 원문을 그대로 링크합니다(EU Safety Gate, 미국 CPSC, openFDA, 한국 제품안전정보센터). 요약·번역은 82SHOPS가 작성한 것이며 원문과 다를 수 있습니다.',
+      '각 리콜은 공표 기관의 원문을 그대로 링크합니다(EU Safety Gate, 미국 CPSC, openFDA, 한국 제품안전정보센터). 요약·번역은 82OPEN가 작성한 것이며 원문과 다를 수 있습니다.',
     relatedTitle: '같은 브랜드·모델의 다른 리콜',
     brandHubTitle: '브랜드별 리콜',
     brandHubDesc: '이 브랜드의 공표된 리콜을 모았습니다.',
@@ -97,6 +103,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: '확인 필요 — 모델번호만 일치',
     onProductMore: '리콜 원문 보기',
     dossierLink: '제품 도감',
+    filterTitle: '위해 유형·공표 출처로 좁히기',
+    pageLabel: '페이지',
+    totalLabel: '전체',
+    previousLabel: '이전',
+    nextLabel: '다음',
   },
   en: {
     eyebrow: 'Global product recalls & safety notices · official sources',
@@ -129,7 +140,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       'Follow the remedy the manufacturer or seller announced (return, replacement, refund or repair). This site restates the published remedy only and never decides on its own that a product is safe.',
     faqQ3: 'Where does this information come from?',
     faqA3:
-      'Every recall links to the publishing authority (EU Safety Gate, US CPSC, openFDA, Korea Product Safety Information Centre). Summaries and translations are written by 82SHOPS and may differ from the original.',
+      'Every recall links to the publishing authority (EU Safety Gate, US CPSC, openFDA, Korea Product Safety Information Centre). Summaries and translations are written by 82OPEN and may differ from the original.',
     relatedTitle: 'Other recalls for this brand or model',
     brandHubTitle: 'Recalls by brand',
     brandHubDesc: 'Published recalls for this brand.',
@@ -143,6 +154,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: 'Verify — model number only',
     onProductMore: 'Read the official notice',
     dossierLink: 'Product dossier',
+    filterTitle: 'Narrow by hazard or publishing authority',
+    pageLabel: 'Page',
+    totalLabel: 'Total',
+    previousLabel: 'Previous',
+    nextLabel: 'Next',
   },
   ja: {
     eyebrow: '世界の製品リコール・安全情報 · 公式原文リンク',
@@ -175,7 +191,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       'メーカーまたは販売店が告知した措置（回収・交換・返金・修理）に従ってください。本サイトは原文の措置を整理するのみで、独自に安全と判断することはありません。',
     faqQ3: 'この情報の出典はどこですか？',
     faqA3:
-      '各リコールは公表機関の原文にリンクしています（EU Safety Gate、米国 CPSC、openFDA、韓国製品安全情報センター）。要約・翻訳は 82SHOPS が作成したもので、原文と異なる場合があります。',
+      '各リコールは公表機関の原文にリンクしています（EU Safety Gate、米国 CPSC、openFDA、韓国製品安全情報センター）。要約・翻訳は 82OPEN が作成したもので、原文と異なる場合があります。',
     relatedTitle: '同じブランド・型番の他のリコール',
     brandHubTitle: 'ブランド別リコール',
     brandHubDesc: 'このブランドの公表リコールです。',
@@ -189,6 +205,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: '要確認 — 型番のみ一致',
     onProductMore: '公式発表を読む',
     dossierLink: '製品ドシエ',
+    filterTitle: '危険の種類・発表機関で絞り込む',
+    pageLabel: 'ページ',
+    totalLabel: '合計',
+    previousLabel: '前へ',
+    nextLabel: '次へ',
   },
   zh: {
     eyebrow: '全球产品召回与安全公告 · 官方原文链接',
@@ -221,7 +242,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       '请遵循制造商或销售商公告的措施（退货、更换、退款或维修）。本站只整理原文中的措施，不会自行判断产品是否安全。',
     faqQ3: '这些信息来自哪里？',
     faqA3:
-      '每条召回都链接到公布机构的原文（欧盟 Safety Gate、美国 CPSC、openFDA、韩国产品安全信息中心）。摘要与翻译由 82SHOPS 撰写，可能与原文不同。',
+      '每条召回都链接到公布机构的原文（欧盟 Safety Gate、美国 CPSC、openFDA、韩国产品安全信息中心）。摘要与翻译由 82OPEN 撰写，可能与原文不同。',
     relatedTitle: '同品牌、同型号的其他召回',
     brandHubTitle: '按品牌查看召回',
     brandHubDesc: '该品牌已公布的召回。',
@@ -235,6 +256,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: '需核对 — 仅型号一致',
     onProductMore: '阅读官方公告',
     dossierLink: '产品档案',
+    filterTitle: '按危害类型或发布机构筛选',
+    pageLabel: '页',
+    totalLabel: '合计',
+    previousLabel: '上一页',
+    nextLabel: '下一页',
   },
   es: {
     eyebrow: 'Retiradas y avisos de seguridad · fuentes oficiales',
@@ -267,7 +293,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       'Siga la medida anunciada por el fabricante o el vendedor (devolución, sustitución, reembolso o reparación). Este sitio solo reproduce la medida publicada y nunca decide por su cuenta que un producto es seguro.',
     faqQ3: '¿De dónde procede esta información?',
     faqA3:
-      'Cada retirada enlaza a la autoridad que la publicó (EU Safety Gate, CPSC de EE. UU., openFDA, Centro de Información de Seguridad de Productos de Corea). Los resúmenes y traducciones los redacta 82SHOPS y pueden diferir del original.',
+      'Cada retirada enlaza a la autoridad que la publicó (EU Safety Gate, CPSC de EE. UU., openFDA, Centro de Información de Seguridad de Productos de Corea). Los resúmenes y traducciones los redacta 82OPEN y pueden diferir del original.',
     relatedTitle: 'Otras retiradas de esta marca o modelo',
     brandHubTitle: 'Retiradas por marca',
     brandHubDesc: 'Retiradas publicadas de esta marca.',
@@ -281,6 +307,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: 'Verificar: solo coincide el modelo',
     onProductMore: 'Leer el aviso oficial',
     dossierLink: 'Ficha del producto',
+    filterTitle: 'Filtrar por tipo de riesgo o autoridad',
+    pageLabel: 'Página',
+    totalLabel: 'Total',
+    previousLabel: 'Anterior',
+    nextLabel: 'Siguiente',
   },
   de: {
     eyebrow: 'Rückrufe und Sicherheitshinweise · offizielle Quellen',
@@ -313,7 +344,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       'Folgen Sie der vom Hersteller oder Händler angekündigten Maßnahme (Rückgabe, Austausch, Erstattung oder Reparatur). Diese Seite gibt nur die veröffentlichte Maßnahme wieder und entscheidet nie selbst, dass ein Produkt sicher ist.',
     faqQ3: 'Woher stammen diese Angaben?',
     faqA3:
-      'Jeder Rückruf verlinkt auf die veröffentlichende Behörde (EU Safety Gate, US CPSC, openFDA, koreanisches Produktsicherheitszentrum). Zusammenfassungen und Übersetzungen stammen von 82SHOPS und können vom Original abweichen.',
+      'Jeder Rückruf verlinkt auf die veröffentlichende Behörde (EU Safety Gate, US CPSC, openFDA, koreanisches Produktsicherheitszentrum). Zusammenfassungen und Übersetzungen stammen von 82OPEN und können vom Original abweichen.',
     relatedTitle: 'Weitere Rückrufe dieser Marke oder dieses Modells',
     brandHubTitle: 'Rückrufe nach Marke',
     brandHubDesc: 'Veröffentlichte Rückrufe dieser Marke.',
@@ -327,6 +358,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: 'Prüfen — nur die Modellnummer stimmt',
     onProductMore: 'Offiziellen Hinweis lesen',
     dossierLink: 'Produktdossier',
+    filterTitle: 'Nach Gefahrenart oder Behörde filtern',
+    pageLabel: 'Seite',
+    totalLabel: 'Gesamt',
+    previousLabel: 'Zurück',
+    nextLabel: 'Weiter',
   },
 };
 

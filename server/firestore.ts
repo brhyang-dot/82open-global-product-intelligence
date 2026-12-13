@@ -1,5 +1,5 @@
 /**
- * Server-side product access for 82SHOPS Open Product Intelligence.
+ * Server-side product access for 82OPEN Open Product Intelligence.
  *
  * The Express server runs on Cloud Run without the Firebase Admin SDK, so it
  * speaks to Firestore through the REST API:
@@ -336,7 +336,7 @@ function seedToDocument(seed: ProductDossier): Record<string, unknown> {
     relatedModels: seed.relatedModels,
     partNumbers: seed.partNumbers,
     contributorId: 'seed-curator',
-    contributorName: seed.contributorName || '82SHOPS Pilot Research',
+    contributorName: seed.contributorName || '82OPEN Pilot Research',
     createdAt: now,
     updatedAt: now,
   };

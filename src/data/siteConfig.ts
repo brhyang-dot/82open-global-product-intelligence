@@ -8,7 +8,38 @@ import type { UILanguage } from '../types';
 /** Canonical public origin. Sitemap, canonical tags, QR codes and share links all use this. */
 export const SITE_ORIGIN = 'https://portal.82shops.com';
 
-export const SITE_NAME = '82SHOPS Open Global Product Intelligence';
+export const SITE_NAME = '82OPEN — Global Product Intelligence';
+
+/** Short brand used in the header wordmark, titles and labels. */
+export const SITE_BRAND = '82OPEN';
+
+/**
+ * The site's own identity, stated wherever the brand appears.
+ *
+ * portal.82shops.com used to carry the same name, logo and Organization entity as
+ * 82shops.com, an English RWA and real-estate desk with no subject overlap. Two
+ * different businesses under one name split the entity, and Google's assessment of
+ * this subdomain's thin pages landed on 82shops.com. 82OPEN is now named as the
+ * public-interest product and recall intelligence project it is, and the
+ * relationship is stated in one line instead of being implied by the domain.
+ */
+export const SITE_RELATION: Record<UILanguage, string> = {
+  ko: '82OPEN은 82shops.com(RWA·부동산 데스크)과 별개로 운영되는 공익 제품·리콜 정보 프로젝트입니다. 광고·결제·회원가입이 없습니다.',
+  en: '82OPEN is a public-interest product and recall intelligence project, run separately from the 82shops.com RWA and real-estate desk. No ads, no checkout, no account.',
+  ja: '82OPEN は 82shops.com（RWA・不動産デスク）とは別に運営される公益の製品・リコール情報プロジェクトです。広告・決済・登録はありません。',
+  zh: '82OPEN 是与 82shops.com（RWA 与房地产部门）分开运营的公益产品与召回信息项目。无广告、无支付、无需注册。',
+  es: '82OPEN es un proyecto de interés público sobre productos y retiradas, operado por separado del equipo de RWA e inmobiliario de 82shops.com. Sin anuncios, sin pagos y sin cuenta.',
+  de: '82OPEN ist ein gemeinnütziges Projekt für Produkt- und Rückrufinformationen, getrennt vom RWA- und Immobilienteam von 82shops.com betrieben. Keine Werbung, kein Checkout, kein Konto.',
+};
+
+export const SITE_DESCRIPTION: Record<UILanguage, string> = {
+  ko: '제조사에 종속되지 않은 공익형 제품·리콜 지식망. 모델번호·GTIN으로 공식 사양, 원문 매뉴얼, 호환 모델, 각국 리콜 공표를 무료로 확인합니다.',
+  en: 'An independent, public-interest product and recall knowledge network: official specifications, manuals, compatible models and published recalls by model number or GTIN, free to read.',
+  ja: 'メーカーに依存しない公益の製品・リコール知識網。型番・GTIN から公式仕様、原文マニュアル、互換モデル、各国のリコール公表を無料で確認できます。',
+  zh: '独立于厂商的公益产品与召回知识网络。以型号或 GTIN 免费查阅官方规格、原文手册、兼容型号与各国召回公告。',
+  es: 'Una red de conocimiento de productos y retiradas de interés público e independiente: especificaciones oficiales, manuales, modelos compatibles y retiradas publicadas por número de modelo o GTIN, gratis.',
+  de: 'Ein herstellerunabhängiges, gemeinnütziges Wissensnetz zu Produkten und Rückrufen: offizielle Daten, Handbücher, kompatible Modelle und veröffentlichte Rückrufe nach Modellnummer oder GTIN, kostenlos.',
+};
 
 /** Public-interest contact address shown on every legal page and in the footer. */
 export const CONTACT_EMAIL = 'sockopower@gmail.com';
@@ -21,9 +52,9 @@ export const CONTACT_EMAIL = 'sockopower@gmail.com';
 export const LICENCE_NAME = 'CC BY-SA 4.0';
 export const LICENCE_URL = 'https://creativecommons.org/licenses/by-sa/4.0/';
 export const LICENCE_SCOPE_KO =
-  '82SHOPS가 작성한 서지 메타데이터·요약·번역 초안은 CC BY-SA 4.0으로 공개됩니다. 공식 매뉴얼·사양서 원문의 저작권은 각 제조사에 있으며, 이 사이트는 원문을 복제·재배포하지 않고 원문 링크만 제공합니다.';
+  '82OPEN가 작성한 서지 메타데이터·요약·번역 초안은 CC BY-SA 4.0으로 공개됩니다. 공식 매뉴얼·사양서 원문의 저작권은 각 제조사에 있으며, 이 사이트는 원문을 복제·재배포하지 않고 원문 링크만 제공합니다.';
 export const LICENCE_SCOPE_EN =
-  'Bibliographic metadata, summaries and translation drafts authored by 82SHOPS are published under CC BY-SA 4.0. Original manuals and datasheets remain copyright of their manufacturers; this site links to them and never reproduces or redistributes them.';
+  'Bibliographic metadata, summaries and translation drafts authored by 82OPEN are published under CC BY-SA 4.0. Original manuals and datasheets remain copyright of their manufacturers; this site links to them and never reproduces or redistributes them.';
 
 /** Default canonical origin used when no environment override is present. */
 export const DEFAULT_CANONICAL_ORIGIN = SITE_ORIGIN;
@@ -83,8 +114,8 @@ export const OPERATING_PRINCIPLES: Record<UILanguage, string[]> = {
 export const LICENCE_SCOPE: Record<UILanguage, string> = {
   ko: LICENCE_SCOPE_KO,
   en: LICENCE_SCOPE_EN,
-  ja: '82SHOPS が作成した書誌メタデータ・要約・翻訳草案は CC BY-SA 4.0 で公開されます。公式マニュアル・データシートの著作権は各メーカーにあり、本サイトは原文を複製・再配布せず、原文へのリンクのみを提供します。',
-  zh: '82SHOPS 编写的书目元数据、摘要与翻译草案以 CC BY-SA 4.0 公开。官方手册与数据表的版权归各厂商所有，本网站不复制或再分发原文，仅提供原文链接。',
-  es: 'Los metadatos bibliográficos, resúmenes y borradores de traducción de 82SHOPS se publican bajo CC BY-SA 4.0. Los manuales y hojas de datos originales siguen siendo propiedad de sus fabricantes; este sitio solo los enlaza.',
-  de: 'Von 82SHOPS erstellte bibliografische Metadaten, Zusammenfassungen und Übersetzungsentwürfe stehen unter CC BY-SA 4.0. Originalhandbücher und Datenblätter bleiben Eigentum der Hersteller; diese Seite verlinkt sie nur.',
+  ja: '82OPEN が作成した書誌メタデータ・要約・翻訳草案は CC BY-SA 4.0 で公開されます。公式マニュアル・データシートの著作権は各メーカーにあり、本サイトは原文を複製・再配布せず、原文へのリンクのみを提供します。',
+  zh: '82OPEN 编写的书目元数据、摘要与翻译草案以 CC BY-SA 4.0 公开。官方手册与数据表的版权归各厂商所有，本网站不复制或再分发原文，仅提供原文链接。',
+  es: 'Los metadatos bibliográficos, resúmenes y borradores de traducción de 82OPEN se publican bajo CC BY-SA 4.0. Los manuales y hojas de datos originales siguen siendo propiedad de sus fabricantes; este sitio solo los enlaza.',
+  de: 'Von 82OPEN erstellte bibliografische Metadaten, Zusammenfassungen und Übersetzungsentwürfe stehen unter CC BY-SA 4.0. Originalhandbücher und Datenblätter bleiben Eigentum der Hersteller; diese Seite verlinkt sie nur.',
 };

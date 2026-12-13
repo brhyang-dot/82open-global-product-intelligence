@@ -69,6 +69,42 @@ interface RecallViewProps {
 
 const SOURCES = ['eu_safety_gate', 'us_cpsc', 'openfda', 'kr_safetykorea'];
 
+/** Records per page, matching the server's RECALL_PAGE_SIZE. */
+const PAGE_SIZE = 50;
+
+interface PageParams {
+  q: string;
+  source: string;
+  risk: string;
+  page: number;
+}
+
+function readPageParams(): PageParams {
+  if (typeof window === 'undefined') return { q: '', source: '', risk: '', page: 1 };
+  const params = new URLSearchParams(window.location.search);
+  const page = Number(params.get('page'));
+  return {
+    q: params.get('q') || '',
+    source: params.get('source') || '',
+    risk: params.get('risk') || '',
+    page: Number.isFinite(page) && page > 0 ? Math.floor(page) : 1,
+  };
+}
+
+function writePageParams(next: PageParams): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  const put = (key: string, value: string) => {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  };
+  put('q', next.q);
+  put('source', next.source);
+  put('risk', next.risk);
+  put('page', next.page > 1 ? String(next.page) : '');
+  window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+}
+
 function localized(record: RecallRecordView, lang: UILanguage): { title: string; summary: string; translated: boolean } {
   const stored = record.translations?.[lang];
   if (stored?.title) return { title: stored.title, summary: stored.summary || record.summary, translated: true };
@@ -109,9 +145,9 @@ function RecallCard({ record, lang, onOpen }: { record: RecallRecordView; lang: 
         </span>
         <MatchBadge record={record} lang={lang} />
       </div>
-      <p className="text-sm font-semibold text-slate-900 leading-snug">{text.title}</p>
+      <p className="text-sm font-semibold text-slate-900 leading-snug break-words">{text.title}</p>
       {record.product.model || record.product.barcode ? (
-        <p className="mt-1 text-[11px] font-mono text-slate-500">
+        <p className="mt-1 text-[11px] font-mono text-slate-500 break-words">
           {[record.product.model && `model ${record.product.model}`, record.product.barcode && `GTIN ${record.product.barcode}`]
             .filter(Boolean)
             .join(' · ')}
@@ -138,10 +174,51 @@ export default function RecallView({
   const [detail, setDetail] = useState<RecallRecordView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [activeQuery, setActiveQuery] = useState('');
-  const [source, setSource] = useState('');
+  const [query, setQuery] = useState(() => readPageParams().q);
+  const [activeQuery, setActiveQuery] = useState(() => readPageParams().q);
+  const [source, setSource] = useState(() => readPageParams().source);
+  const [risk, setRisk] = useState(() => readPageParams().risk);
+  const [page, setPage] = useState(() => readPageParams().page);
+  const [total, setTotal] = useState(0);
+  const [grandTotal, setGrandTotal] = useState(0);
+  const [facets, setFacets] = useState<{ sources: Array<{ key: string; label: string; count: number }>; risks: Array<{ key: string; label: string; count: number }> } | null>(null);
   const [related, setRelated] = useState<RecallRecordView[]>([]);
+
+  // Back/Forward keeps the page, filter and query in step with the address bar.
+  useEffect(() => {
+    const onPop = () => {
+      const next = readPageParams();
+      setActiveQuery(next.q);
+      setQuery(next.q);
+      setSource(next.source);
+      setRisk(next.risk);
+      setPage(next.page);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const updateParams = (next: Partial<PageParams>) => {
+    const merged: PageParams = {
+      q: next.q ?? activeQuery,
+      source: next.source ?? source,
+      risk: next.risk ?? risk,
+      page: next.page ?? 1,
+    };
+    writePageParams(merged);
+  };
+
+  // Coming back from an alert to the index follows the address bar, so the page
+  // and the filter shown are the ones the URL describes.
+  useEffect(() => {
+    if (recallId) return;
+    const next = readPageParams();
+    setPage(next.page);
+    setActiveQuery(next.q);
+    setQuery(next.q);
+    setSource(next.source);
+    setRisk(next.risk);
+  }, [recallId]);
 
   // Index / hub list
   useEffect(() => {
@@ -149,22 +226,38 @@ export default function RecallView({
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    const params = new URLSearchParams({ limit: '100' });
+    const params = new URLSearchParams({
+      limit: String(PAGE_SIZE),
+      offset: String((page - 1) * PAGE_SIZE),
+    });
     if (activeQuery) params.set('q', activeQuery);
     if (source) params.set('source', source);
+    if (risk) params.set('risk', risk);
     if (hub) params.set(hub.kind, hub.key);
     fetch(`/api/recalls?${params.toString()}`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return (await res.json()) as { recalls: RecallRecordView[] };
+        return (await res.json()) as {
+          recalls: RecallRecordView[];
+          total?: number;
+          grandTotal?: number;
+          facets?: { sources: Array<{ key: string; label: string; count: number }>; risks: Array<{ key: string; label: string; count: number }> };
+        };
       })
-      .then((body) => setRecords(body.recalls || []))
+      .then((body) => {
+        setRecords(body.recalls || []);
+        setTotal(typeof body.total === 'number' ? body.total : (body.recalls || []).length);
+        setGrandTotal(
+          typeof body.grandTotal === 'number' ? body.grandTotal : (body.recalls || []).length
+        );
+        setFacets(body.facets ? { sources: body.facets.sources || [], risks: body.facets.risks || [] } : null);
+      })
       .catch((err: Error) => {
         if (err.name !== 'AbortError') setError(err.message);
       })
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, [recallId, hub, activeQuery, source]);
+  }, [recallId, hub, activeQuery, source, risk, page]);
 
   // One record
   useEffect(() => {
@@ -204,6 +297,8 @@ export default function RecallView({
     return copy.indexTitle;
   }, [hub, copy]);
 
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   if (recallId && detail) {
     const text = localized(detail, lang);
     const conclusion =
@@ -239,7 +334,7 @@ export default function RecallView({
 
         <header className="space-y-2">
           <p className="text-[11px] uppercase tracking-wide text-slate-500">{copy.eyebrow}</p>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">{text.title}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug break-words">{text.title}</h1>
           <p className="text-[11px] font-mono text-slate-500">
             {copy.publishedLabel}: {detail.publishedAt} · {copy.jurisdictionLabel}: {detail.jurisdiction} ·{' '}
             {RECALL_SOURCE_LABEL[detail.source] || detail.source}
@@ -271,36 +366,41 @@ export default function RecallView({
 
         <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
           <h2 className="text-sm font-bold text-slate-900">{copy.checkTitle}</h2>
-          <table className="text-xs">
-            <tbody>
-              {identifiers
-                .filter(([, value]) => Boolean(value))
-                .map(([label, value]) => (
-                  <tr key={label}>
-                    <th className="text-left font-semibold text-slate-600 pr-4 py-1 whitespace-nowrap">{label}</th>
-                    <td className="font-mono text-slate-900 py-1">{value}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-          {detail.product.model && (
-            <button
-              type="button"
-              onClick={() => onOpenHub('model', recallKey(detail.product.model as string))}
-              className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
-            >
-              {copy.modelHubTitle}: {detail.product.model}
-            </button>
-          )}
-          {detail.product.brand && (
-            <button
-              type="button"
-              onClick={() => onOpenHub('brand', recallKey(detail.product.brand as string))}
-              className="ml-3 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
-            >
-              {copy.brandHubTitle}: {detail.product.brand}
-            </button>
-          )}
+          <div className="overflow-x-auto">
+            <table className="text-xs w-full">
+              <tbody>
+                {identifiers
+                  .filter(([, value]) => Boolean(value))
+                  .map(([label, value]) => (
+                    <tr key={label}>
+                      <th className="text-left font-semibold text-slate-600 pr-4 py-1 whitespace-nowrap align-top">{label}</th>
+                      <td className="font-mono text-slate-900 py-1 break-all">{value}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            {(detail.product.models?.length ? detail.product.models : [detail.product.model]).filter(Boolean).map((model) => (
+              <button
+                key={model as string}
+                type="button"
+                onClick={() => onOpenHub('model', recallKey(model as string))}
+                className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer break-all"
+              >
+                {copy.modelHubTitle}: {model}
+              </button>
+            ))}
+            {detail.product.brand && (
+              <button
+                type="button"
+                onClick={() => onOpenHub('brand', recallKey(detail.product.brand as string))}
+                className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer break-all"
+              >
+                {copy.brandHubTitle}: {detail.product.brand}
+              </button>
+            )}
+          </div>
         </section>
 
         <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-2">
@@ -397,16 +497,26 @@ export default function RecallView({
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-5">
       <header className="space-y-2">
         <p className="text-[11px] uppercase tracking-wide text-slate-500">{copy.eyebrow}</p>
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{heading}</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 break-words">{heading}</h1>
         <p className="text-sm text-slate-600 leading-relaxed">
           {hub ? (hub.kind === 'brand' ? copy.brandHubDesc : copy.modelHubDesc) : copy.indexDescription}
         </p>
+        {!loading && !error ? (
+          <p className="text-[11px] font-mono text-slate-500">
+            {copy.totalLabel} {total}
+            {grandTotal > total ? ` / ${grandTotal}` : ''}
+            {pages > 1 ? ` · ${copy.pageLabel} ${page}/${pages}` : ''}
+          </p>
+        ) : null}
       </header>
 
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          setActiveQuery(query.trim());
+          const next = query.trim();
+          setActiveQuery(next);
+          setPage(1);
+          updateParams({ q: next, page: 1 });
         }}
         className="flex flex-wrap items-center gap-2"
       >
@@ -421,8 +531,12 @@ export default function RecallView({
         </div>
         <select
           value={source}
-          onChange={(event) => setSource(event.target.value)}
-          className="py-2 px-3 text-sm border border-slate-200 rounded-lg bg-white"
+          onChange={(event) => {
+            setSource(event.target.value);
+            setPage(1);
+            updateParams({ source: event.target.value, page: 1 });
+          }}
+          className="py-2 px-3 text-sm border border-slate-200 rounded-lg bg-white max-w-full"
         >
           <option value="">{lang === 'ko' ? '전체 출처' : 'All sources'}</option>
           {SOURCES.map((id) => (
@@ -438,6 +552,46 @@ export default function RecallView({
           {lang === 'ko' ? '검색' : 'Search'}
         </button>
       </form>
+
+      {/* Facet chips: the same parameters the server renders as links, so a
+          filtered view is addressable and a crawler can walk it too. */}
+      {facets && (facets.risks.length > 1 || facets.sources.length > 1) ? (
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{copy.filterTitle}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {risk ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setRisk('');
+                  setPage(1);
+                  updateParams({ risk: '', page: 1 });
+                }}
+                className="text-[11px] px-2 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-slate-400 cursor-pointer"
+              >
+                × {risk}
+              </button>
+            ) : null}
+            {facets.risks
+              .filter((item) => item.key !== risk)
+              .slice(0, 6)
+              .map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    setRisk(item.key);
+                    setPage(1);
+                    updateParams({ risk: item.key, page: 1 });
+                  }}
+                  className="text-[11px] px-2 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:text-blue-800 cursor-pointer"
+                >
+                  {item.label} ({item.count})
+                </button>
+              ))}
+          </div>
+        </div>
+      ) : null}
 
       {loading ? (
         <p className="text-sm text-slate-500">{lang === 'ko' ? '불러오는 중…' : 'Loading…'}</p>
@@ -458,11 +612,64 @@ export default function RecallView({
         </div>
       )}
 
+      {pages > 1 ? (
+        <nav className="flex items-center justify-between gap-2 pt-1" aria-label="pagination">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => {
+              const next = page - 1;
+              setPage(next);
+              updateParams({ page: next });
+              window.scrollTo({ top: 0 });
+            }}
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:border-slate-300 cursor-pointer"
+          >
+            {copy.previousLabel}
+          </button>
+          <div className="flex flex-wrap items-center gap-1">
+            {Array.from({ length: pages }, (_, i) => i + 1)
+              .filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 2)
+              .map((n, index, all) => (
+                <span key={n} className="flex items-center gap-1">
+                  {index > 0 && n - all[index - 1] > 1 ? <span className="text-xs text-slate-400">…</span> : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPage(n);
+                      updateParams({ page: n });
+                      window.scrollTo({ top: 0 });
+                    }}
+                    className={`min-w-7 px-2 py-1 text-xs rounded-md cursor-pointer ${
+                      n === page ? 'bg-blue-700 text-white font-semibold' : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                </span>
+              ))}
+          </div>
+          <button
+            type="button"
+            disabled={page >= pages}
+            onClick={() => {
+              const next = page + 1;
+              setPage(next);
+              updateParams({ page: next });
+              window.scrollTo({ top: 0 });
+            }}
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed hover:border-slate-300 cursor-pointer"
+          >
+            {copy.nextLabel}
+          </button>
+        </nav>
+      ) : null}
+
       <p className="text-[11px] text-slate-500 flex items-center gap-1">
         <ChevronRight size={12} />
         {lang === 'ko'
-          ? '리콜 정보는 공표 기관의 원문을 그대로 인용하며, 요약·번역은 82SHOPS가 작성합니다.'
-          : 'Recall facts are cited from the publishing authority; summaries and translations are written by 82SHOPS.'}
+          ? '리콜 정보는 공표 기관의 원문을 그대로 인용하며, 요약·번역은 82OPEN이 작성합니다.'
+          : 'Recall facts are cited from the publishing authority; summaries and translations are written by 82OPEN.'}
       </p>
     </div>
   );

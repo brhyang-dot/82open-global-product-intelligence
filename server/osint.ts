@@ -339,7 +339,7 @@ export const LOOKUP_RESPONSE_SCHEMA = {
 
 /** Step 1: grounded research with Google Search, before any structuring. */
 export function buildResearchPrompt(query: string, languageName: string): string {
-  return `You are the open-source product intelligence desk of 82SHOPS, a free public-interest product dossier archive.
+  return `You are the open-source product intelligence desk of 82OPEN, a free public-interest product dossier archive.
 
 A visitor searched for this model identifier and the catalog has no dossier for it:
 "${query}"
@@ -361,7 +361,7 @@ Two things must be traced to their last character, because a reader will click t
 Finish the note with an "URLS" block that lists, one per line: "PAGE: <full url>" for each product page, "DOC: <full url> | <type> | <language>" for each manual or datasheet, and "IMAGE: <full url>" for the product photo, followed by a Korean rendering of the product name and summary.`; 
 }
 
-export const LOOKUP_SYSTEM_INSTRUCTION = `You structure product OSINT research into a dossier draft for 82SHOPS.
+export const LOOKUP_SYSTEM_INSTRUCTION = `You structure product OSINT research into a dossier draft for 82OPEN.
 Rules:
 1. Extract ONLY what the research note supports from official sources. Never add a specification, certification, model variant or URL that is not in the note.
 2. Preserve exact model identifiers, part numbers and engineering units (mm, VDC, A, N·m, Hz, °C, IP67, kN).
@@ -522,7 +522,7 @@ export function buildRecordFromDraft(draft: OsintLookupDraft, id: string): Built
     partNumbers: [],
     sourceUrls: draft.sourceUrls,
     contributorId: 'ai-osint-desk',
-    contributorName: '82SHOPS AI OSINT (unreviewed)',
+    contributorName: '82OPEN AI OSINT (unreviewed)',
     createdAt: now,
     updatedAt: now,
   };

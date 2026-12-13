@@ -45,6 +45,8 @@ import {
   LICENCE_NAME,
   LICENCE_URL,
   OPERATING_PRINCIPLES,
+  SITE_NAME,
+  SITE_RELATION,
 } from './data/siteConfig';
 import { parseRoute, routePath, type RouteState } from './router';
 import { CATEGORY_LABELS, STATUS_LABELS, UI_COPY, msg } from './i18n/translations';
@@ -69,6 +71,7 @@ import KnowledgeView, { KnowledgeSection } from './components/KnowledgeView';
 import LegalView, { type LegalKind } from './components/LegalView';
 import AdminReviewView from './components/AdminReviewView';
 import RecallView from './components/RecallView';
+import { fetchHead, applyHead } from './utils/head';
 import type { AppView } from './types';
 import type { VoiceErrorCode } from './speech/browserSpeech';
 
@@ -151,7 +154,11 @@ export default function App() {
         const target = routePath(next);
         const here = `${window.location.pathname}${window.location.search}`;
         if (target !== here) {
+          const before = window.location.pathname;
           window.history[mode === 'push' ? 'pushState' : 'replaceState']({}, '', target);
+          // A new page starts at its own top; leaving the scroll position of the
+          // previous page is what made a move look like it had not happened.
+          if (window.location.pathname !== before) window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
         }
       }
     },
@@ -183,6 +190,19 @@ export default function App() {
     window.addEventListener('popstate', handlePop);
     return () => window.removeEventListener('popstate', handlePop);
   }, []);
+
+  // The tab title, description, canonical and robots follow the route. Without
+  // this a client-side move kept the previous page's title in the tab and in
+  // anything shared from it.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const controller = new AbortController();
+    const path = window.location.pathname;
+    fetchHead(path, controller.signal).then((meta) => {
+      if (meta) applyHead(meta);
+    });
+    return () => controller.abort();
+  }, [lang, activeView, selectedProductId, selectedRecallId, recallHub, searchQuery]);
 
   // Auth listener
   useEffect(() => {
@@ -1191,17 +1211,22 @@ export default function App() {
               <div className="flex items-center gap-3">
                 <img
                   src={PRODUCT_VISUALS.brandLogo}
-                  alt="82SHOPS emblem"
+                  alt="82OPEN emblem"
                   width={36}
                   height={36}
                   className="w-9 h-9 rounded-lg object-contain shrink-0"
                 />
                 <div className="font-bold text-sm text-slate-900 font-display">
-                  82SHOPS · Open Global Product Intelligence
+                  {SITE_NAME}
                 </div>
               </div>
               <p className="max-w-md leading-relaxed text-slate-600">
                 {msg(lang, 'footer.charter')}
+              </p>
+              {/* The relationship is stated on every page: this site is its own
+                  public-interest project, not the 82shops.com RWA desk. */}
+              <p className="max-w-md leading-relaxed text-slate-500">
+                {SITE_RELATION[lang]}
               </p>
               <div className="pt-1">
                 <a
