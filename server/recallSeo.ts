@@ -576,10 +576,14 @@ export function recallHubMeta(
   const copy = RECALL_COPY[lang];
   const suffix = `/recall/${kind}/${encodeURIComponent(key)}`;
   const canonical = `${origin}${pathIn(lang, suffix)}`;
+  // The hub is titled with the name the alert published, not the URL key: a tab
+  // reading "brand hub: smiffy-s" is a slug, not a brand.
+  const displayName =
+    (kind === 'brand' ? records[0]?.product.brand : records[0]?.product.model) || key;
   const heading =
     kind === 'brand'
-      ? `${copy.brandHubTitle}: ${key}`
-      : `${copy.modelHubTitle}: ${key}`;
+      ? `${copy.brandHubTitle}: ${displayName}`
+      : `${copy.modelHubTitle}: ${displayName}`;
   const description = kind === 'brand' ? copy.brandHubDesc : copy.modelHubDesc;
 
   const items = records

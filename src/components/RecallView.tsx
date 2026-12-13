@@ -293,9 +293,13 @@ export default function RecallView({
   }, [recallId]);
 
   const heading = useMemo(() => {
-    if (hub) return hub.kind === 'brand' ? `${copy.brandHubTitle}: ${hub.key}` : `${copy.modelHubTitle}: ${hub.key}`;
-    return copy.indexTitle;
-  }, [hub, copy]);
+    if (!hub) return copy.indexTitle;
+    // Prefer the name the alerts published over the URL key ("Smiffy's" rather
+    // than "smiffy-s") as soon as a record has loaded.
+    const loaded = hub.kind === 'brand' ? records[0]?.product.brand : records[0]?.product.model;
+    const name = loaded || hub.key;
+    return hub.kind === 'brand' ? `${copy.brandHubTitle}: ${name}` : `${copy.modelHubTitle}: ${name}`;
+  }, [hub, copy, records]);
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

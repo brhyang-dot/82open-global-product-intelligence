@@ -39,28 +39,27 @@ export function repairModelFields(record: RecallRecord): {
   const candidates = [product.model, ...(product.models || [])]
     .map((value) => displayModel(value))
     .filter(Boolean) as string[];
+  // The headline was composed from the source's own model field, so it still
+  // holds the list a truncated or glued stored value lost.
+  const fromHeadline = record.title.split(/\smodel\s/i)[1];
+  if (fromHeadline) candidates.push(displayModel(fromHeadline));
 
   const tokens = Array.from(new Set(candidates.flatMap((value) => modelTokens(value)))).slice(0, 12);
   if (tokens.length === 0) return { model: undefined, models: undefined };
 
-  // A candidate with two or more identifiers is the source's own field ("29130437,
-  // 29130438") and the only one that can repair a glued value. A record whose
-  // field held one number is left alone: its model was never wrong, and picking
-  // the longest candidate there would silently replace a primary model number.
+  // A candidate with two or more identifiers separated by a comma or a space is
+  // the source's own field ("29130437, 29130438"). A slash is part of an
+  // identifier (e13*2007/46*...), so it never marks a list on its own.
   const multi = candidates
+    .filter((value) => /[,\s]/.test(value))
     .map((value) => ({ value, count: modelTokens(value).length }))
     .filter((item) => item.count > 1)
     .sort((a, b) => b.count - a.count || b.value.length - a.value.length)[0];
   if (multi) return { model: multi.value, models: modelTokens(multi.value) };
 
-  const model = modelTokens(current).length ? current : tokens[0];
-
-  // The same identifier published with its separators ("Beauty bells CH1870") is
-  // the better display value than the glued form it was stored as.
-  const spaced = candidates.find(
-    (value) => /\s/.test(value) && normalizeModel(value) === normalizeModel(model)
-  );
-  return { model: spaced || model, models: tokens };
+  // One identifier: the stored value is already right. Never rebuild it from a
+  // piece of itself — that is how a passenger car's type approvals became "E2168".
+  return { model: modelTokens(current).length ? current : tokens[0], models: tokens };
 }
 
 export function replaceModelInText(

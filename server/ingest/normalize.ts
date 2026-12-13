@@ -65,7 +65,7 @@ export function displayModel(value: string | undefined | null): string {
     .replace(/\s+/g, ' ')
     .replace(/^[\s,;/]+|[\s,;/]+$/g, '')
     .trim();
-  return clean.slice(0, 80).trim();
+  return clean.slice(0, 300).trim();
 }
 
 /**
@@ -78,7 +78,7 @@ export function modelTokens(value: string | undefined | null): string[] {
   const raw = displayModel(value);
   if (!raw) return [];
   const parts = raw
-    .split(/[,;/]|\s+/)
+    .split(/[,;]|\s+/)
     .map((part) => part.replace(/^[._-]+|[._-]+$/g, '').trim())
     .filter(Boolean);
   const tokens = parts.filter(
