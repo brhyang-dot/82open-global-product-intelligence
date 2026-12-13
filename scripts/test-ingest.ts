@@ -266,7 +266,8 @@ const skRecords = parseSafetyKoreaBoard(read('safetykorea_board_sample.html'), {
 {
   const detail = recallPageMeta(sgRecords[0], 'ko', 'https://portal.82shops.com');
   const types = detail.jsonLd.map((entry) => entry['@type']);
-  check('recall page carries Product', types.includes('Product'), types.join(','));
+  check('recall page no longer claims a Product entity', !types.includes('Product'), types.join(','));
+  check('recall page describes the product as the article subject', JSON.stringify(detail.jsonLd).includes('"about"'));
   check('recall page carries NewsArticle', types.includes('NewsArticle'));
   check('recall page carries FAQPage', types.includes('FAQPage'));
   check('recall page carries BreadcrumbList', types.includes('BreadcrumbList'));

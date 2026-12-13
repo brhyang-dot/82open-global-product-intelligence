@@ -343,32 +343,69 @@ export function productPageMeta(
       : 'gtin13'
     : null;
 
-  const productLd: Record<string, unknown> = {
+  // A dossier is reference material, not a shop listing: nothing on this site is
+  // for sale, there is no price and no buyer review. Google's Product rich result
+  // only accepts a Product that carries offers, review or aggregateRating, and
+  // Search Console reported the old Product entity as invalid [WNC-10030322].
+  // Inventing a price or a rating to satisfy it would describe a sale that never
+  // happens, so the dossier is published as a technical article about the
+  // product instead, keeping the identifiers, official sources and safety
+  // notices as they are.
+  const identifiers: Array<Record<string, unknown>> = [];
+  if (product.modelNumber) {
+    identifiers.push({ '@type': 'PropertyValue', propertyID: 'MPN', value: product.modelNumber });
+  }
+  if (product.partNumbers.length) {
+    identifiers.push({
+      '@type': 'PropertyValue',
+      propertyID: 'Part number',
+      value: product.partNumbers.slice(0, 8).join(', '),
+    });
+  }
+  if (gtinValue && gtinKey) {
+    identifiers.push({
+      '@type': 'PropertyValue',
+      propertyID: gtinKey.replace('gtin', 'GTIN-'),
+      value: gtinValue,
+    });
+  }
+
+  const dossierLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
-    '@type': 'Product',
-    '@id': `${canonical}#product`,
-    name: localizedName,
-    alternateName: [product.name, product.nameKo].filter((n) => n && n !== localizedName),
+    '@type': 'TechArticle',
+    '@id': `${canonical}#article`,
+    headline: clip(localizedName, 110),
+    alternativeHeadline:
+      [product.name, product.nameKo].filter((n) => n && n !== localizedName)[0] || undefined,
     description: clip(summary, 500),
     url: canonical,
+    mainEntityOfPage: canonical,
     image: absolute(origin, product.imageUrl) ? [absolute(origin, product.imageUrl)] : undefined,
-    brand: { '@type': 'Brand', name: product.brand },
-    manufacturer: { '@type': 'Organization', name: product.manufacturer },
-    sku: product.modelNumber,
-    mpn: product.modelNumber,
-    category: CATEGORY_LABEL[product.category][lang],
     inLanguage: LANGUAGE_META[lang].htmlLang,
     isAccessibleForFree: true,
-    sameAs: product.officialPageUrl ? [product.officialPageUrl] : undefined,
+    dateModified: product.lastVerifiedDate,
+    articleSection: CATEGORY_LABEL[product.category][lang],
+    keywords: [product.brand, product.manufacturer, product.modelNumber, CATEGORY_LABEL[product.category][lang]]
+      .filter(Boolean)
+      .join(', '),
+    license: LICENCE_URL,
+    author: { '@type': 'Organization', '@id': `${origin}/#organization`, name: '82SHOPS', url: `${origin}/` },
+    publisher: { '@type': 'Organization', '@id': `${origin}/#organization`, name: '82SHOPS', url: `${origin}/` },
+    about: {
+      '@type': 'Thing',
+      name: localizedName,
+      sameAs: product.officialPageUrl ? [product.officialPageUrl] : undefined,
+      identifier: identifiers.length ? identifiers : undefined,
+    },
     citation: product.documents.map((d) => d.url).slice(0, 12),
+    isBasedOn: product.sourceUrl || product.officialPageUrl,
   };
-  if (gtinValue && gtinKey) productLd[gtinKey] = gtinValue;
 
   const recalls = options?.recalls || [];
   if (recalls.length) {
     // The recall pages are the subject the product page points at, so a crawler
     // that finds the dossier also finds the safety notice (and vice versa).
-    productLd.subjectOf = recalls.slice(0, 8).map((entry) => ({
+    dossierLd.subjectOf = recalls.slice(0, 8).map((entry) => ({
       '@type': 'NewsArticle',
       '@id': `${origin}${pathIn(lang, `/recall/${encodeURIComponent(entry.recallId)}`)}#article`,
       headline: entry.headline,
@@ -425,7 +462,7 @@ export function productPageMeta(
     robots: 'index, follow, max-image-preview:large',
     ogType: 'article',
     image: absolute(origin, product.imageUrl),
-    jsonLd: [productLd, breadcrumbLd],
+    jsonLd: [dossierLd, breadcrumbLd],
     noscriptHtml: noscriptHtml.replace('</div>', `${recallBlock}\n    </div>`),
   };
 }

@@ -211,22 +211,22 @@ export function recallPageMeta(
   const title = clip(TITLE_TEMPLATE[lang](productName, record.product.model || ''), 115);
   const description = clip(DESCRIPTION_TEMPLATE[lang](record, text.summary), 300);
 
-  const productLd: Record<string, unknown> = {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    '@id': `${canonical}#product`,
+  // The notice is an article about a recalled product, not a listing for it. A
+  // Product entity here made Search Console report the page as an invalid product
+  // snippet [WNC-10030322] (no offers, no review, and none can exist — nothing is
+  // sold), so the product is described as the article's subject instead.
+  const productSubject: Record<string, unknown> = {
+    '@type': 'Thing',
     name: productName,
-    alternateName: [record.product.nameOriginal].filter(Boolean),
-    brand: record.product.brand ? { '@type': 'Brand', name: record.product.brand } : undefined,
-    manufacturer: record.product.brand ? { '@type': 'Organization', name: record.product.brand } : undefined,
-    mpn: record.product.model,
-    gtin: record.product.barcode && record.product.barcode.length <= 14 ? record.product.barcode : undefined,
-    description: clip(text.summary, 500),
-    url: canonical,
-    image: record.product.images.filter((img) => img.url.startsWith('https://')).slice(0, 4).map((img) => img.url),
-    category: record.product.categorySource,
-    isAccessibleForFree: true,
     sameAs: [record.sourceUrl],
+    identifier: [
+      record.product.model
+        ? { '@type': 'PropertyValue', propertyID: 'MPN', value: record.product.model }
+        : null,
+      record.product.barcode && record.product.barcode.length <= 14
+        ? { '@type': 'PropertyValue', propertyID: 'GTIN', value: record.product.barcode }
+        : null,
+    ].filter(Boolean),
   };
 
   const articleLd: Record<string, unknown> = {
@@ -242,7 +242,7 @@ export function recallPageMeta(
     url: canonical,
     mainEntityOfPage: canonical,
     isAccessibleForFree: true,
-    about: { '@id': `${canonical}#product` },
+    about: productSubject,
     citation: [record.sourceUrl],
     isBasedOn: record.sourceUrl,
     publisher: {
@@ -292,7 +292,7 @@ export function recallPageMeta(
     robots: 'index, follow, max-image-preview:large',
     ogType: 'article',
     image: record.product.images.find((img) => img.url.startsWith('https://'))?.url,
-    jsonLd: [productLd, articleLd, faqJsonLd(lang), breadcrumbLd],
+    jsonLd: [articleLd, faqJsonLd(lang), breadcrumbLd],
     noscriptHtml,
   };
 }
