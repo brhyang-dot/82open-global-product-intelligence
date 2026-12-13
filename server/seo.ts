@@ -944,6 +944,17 @@ export function buildSitemap(
     urlEntry(item.path, item.changefreq, item.priority.toFixed(1), today, UI_LANGUAGES);
   }
 
+  // The recall statistics hub and the product check are written in Korean and
+  // English only; their other language prefixes render the English page with a
+  // line saying so, so listing them in four more languages would advertise a
+  // translation that does not exist.
+  for (const item of [
+    { path: '/stats', changefreq: 'daily', priority: 0.8 },
+    { path: '/check', changefreq: 'weekly', priority: 0.7 },
+  ]) {
+    urlEntry(item.path, item.changefreq, item.priority.toFixed(1), today, INDEXABLE_LANGUAGES);
+  }
+
   for (const product of products) {
     const lastmod = (product.lastVerifiedDate || today).slice(0, 10);
     urlEntry(`/p/${encodeURIComponent(product.id)}`, 'weekly', '0.9', escapeXml(lastmod));

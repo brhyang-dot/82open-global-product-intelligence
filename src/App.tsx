@@ -71,6 +71,8 @@ import KnowledgeView, { KnowledgeSection } from './components/KnowledgeView';
 import LegalView, { type LegalKind } from './components/LegalView';
 import AdminReviewView from './components/AdminReviewView';
 import RecallView from './components/RecallView';
+import StatsView from './components/StatsView';
+import RecallCheckView from './components/RecallCheckView';
 import { fetchHead, applyHead } from './utils/head';
 import type { AppView } from './types';
 import type { VoiceErrorCode } from './speech/browserSpeech';
@@ -759,6 +761,7 @@ export default function App() {
         ) : activeView === 'recall' ? (
           <RecallView
             lang={lang}
+            onNavigate={handleNavigate}
             recallId={selectedRecallId}
             hub={recallHub}
             onOpenRecall={(recallId) =>
@@ -773,6 +776,16 @@ export default function App() {
               go({ lang, view: 'recall', productId: null, q: '', recallId: null, recallHub: null });
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+          />
+        ) : activeView === 'stats' ? (
+          <StatsView lang={lang} onNavigate={handleNavigate} />
+        ) : activeView === 'check' ? (
+          <RecallCheckView
+            lang={lang}
+            onNavigate={handleNavigate}
+            onOpenRecall={(recallId) =>
+              go({ lang, view: 'recall', productId: null, q: '', recallId, recallHub: null })
+            }
           />
         ) : activeView === 'notfound' ? (
           <div className="max-w-2xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
@@ -1292,6 +1305,24 @@ export default function App() {
                 {msg(lang, 'footer.standards')}
               </div>
               <ul className="space-y-2">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('stats')}
+                    className="hover:text-slate-900 font-medium cursor-pointer"
+                  >
+                    {msg(lang, 'footer.stats')}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('check')}
+                    className="hover:text-slate-900 font-medium cursor-pointer"
+                  >
+                    {msg(lang, 'footer.check')}
+                  </button>
+                </li>
                 <li>
                   <button
                     type="button"

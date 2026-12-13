@@ -45,6 +45,24 @@ check "$(get /api/products)" 200 "products API"
 check "$(get /api/products/omron-e2e-x2d1-n)" 200 "single product API"
 check "$(get /api/nope)" 404 "API 404"
 
+echo "== P1 pages (stats hub, product check) =="
+for path in /stats /en/stats /ja/stats /check /en/check "/check?q=ZP4620"; do
+  check "$(get "$path")" 200 "$path"
+done
+STATS_HTML=$(curl -s --max-time 15 "http://localhost:$PORT/stats")
+echo "  stats h1 count: $(printf '%s' "$STATS_HTML" | grep -c '<h1')"
+echo "  stats robots:   $(printf '%s' "$STATS_HTML" | grep -o 'name="robots" content="[^"]*"' | head -1)"
+echo "  stats canonical:$(printf '%s' "$STATS_HTML" | grep -o 'rel="canonical" href="[^"]*"' | head -1)"
+echo "  stats dataset:  $(printf '%s' "$STATS_HTML" | grep -c '\"@type\":\"Dataset\"')"
+echo "  ja/stats robots:$(curl -s --max-time 15 "http://localhost:$PORT/ja/stats" | grep -o 'name="robots" content="[^"]*"' | head -1)"
+CHECK_HTML=$(curl -s --max-time 15 "http://localhost:$PORT/check")
+echo "  check form:     $(printf '%s' "$CHECK_HTML" | grep -c 'method="get"')"
+echo "  check robots:   $(printf '%s' "$CHECK_HTML" | grep -o 'name="robots" content="[^"]*"' | head -1)"
+echo "  check result robots: $(curl -s --max-time 15 "http://localhost:$PORT/check?q=ZP4620" | grep -o 'name="robots" content="[^"]*"' | head -1)"
+SM_P1=$(curl -s --max-time 15 "http://localhost:$PORT/sitemap.xml")
+echo "  sitemap stats/check URLs: $(printf '%s' "$SM_P1" | grep -c -E '<loc>[^<]*/(stats|check)</loc>')"
+echo "  sitemap ja stats (want 0): $(printf '%s' "$SM_P1" | grep -c '/ja/stats')"
+
 echo "== redirect target =="
 curl -s -o /dev/null -w '  %{redirect_url}\n' --max-time 10 "http://localhost:$PORT/01/4547648405829"
 curl -s -o /dev/null -w '  %{redirect_url}\n' --max-time 10 "http://localhost:$PORT/ja/01/4547648405829"

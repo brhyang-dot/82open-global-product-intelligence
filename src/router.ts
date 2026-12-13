@@ -39,6 +39,8 @@ const VIEW_SEGMENTS: Record<string, AppView> = {
   terms: 'terms',
   rights: 'rights',
   admin: 'admin',
+  stats: 'stats',
+  check: 'check',
 };
 
 export const CATALOG_PATH_SEGMENTS = Object.keys(VIEW_SEGMENTS);

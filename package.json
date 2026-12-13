@@ -10,7 +10,8 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test:ingest": "tsx scripts/test-ingest.ts",
-    "ingest:dry": "tsx scripts/ingest-dry-run.ts"
+    "ingest:dry": "tsx scripts/ingest-dry-run.ts",
+    "test:p1": "tsx scripts/test-p1.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

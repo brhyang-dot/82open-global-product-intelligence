@@ -20,6 +20,8 @@ export type AppView =
   | 'rights'
   | 'admin'
   | 'recall'
+  | 'stats'
+  | 'check'
   | 'notfound';
 
 export type ProductCategory =

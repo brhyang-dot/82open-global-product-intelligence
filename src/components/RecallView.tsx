@@ -17,9 +17,10 @@ import {
   Search,
   ShieldAlert,
 } from 'lucide-react';
-import type { UILanguage } from '../types';
+import type { AppView, UILanguage } from '../types';
 import { RECALL_COPY, RECALL_SOURCE_LABEL } from '../data/recallCopy';
 import { recallKey } from '../router';
+import RecallSectionNav from './RecallSectionNav';
 
 export interface RecallRecordView {
   recallId: string;
@@ -59,6 +60,7 @@ export interface RecallRecordView {
 
 interface RecallViewProps {
   lang: UILanguage;
+  onNavigate: (view: AppView) => void;
   recallId: string | null;
   hub: { kind: 'brand' | 'model'; key: string } | null;
   onOpenRecall: (recallId: string) => void;
@@ -162,6 +164,7 @@ function RecallCard({ record, lang, onOpen }: { record: RecallRecordView; lang: 
 
 export default function RecallView({
   lang,
+  onNavigate,
   recallId,
   hub,
   onOpenRecall,
@@ -328,6 +331,7 @@ export default function RecallView({
 
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+        <RecallSectionNav lang={lang} active="recall" onNavigate={onNavigate} />
         <button
           type="button"
           onClick={onBack}
@@ -499,6 +503,7 @@ export default function RecallView({
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+      <RecallSectionNav lang={lang} active="recall" onNavigate={onNavigate} />
       <header className="space-y-2">
         <p className="text-[11px] uppercase tracking-wide text-slate-500">{copy.eyebrow}</p>
         <h1 className="text-xl sm:text-2xl font-bold text-slate-900 break-words">{heading}</h1>

@@ -20,6 +20,7 @@ import { escapeHtml, indexableAlternatesForSuffix, isIndexableLanguage, isoDateT
 import { modelTokens } from './ingest/normalize';
 import { RECALL_COPY } from '../src/data/recallCopy';
 import { SITE_NAME, SITE_ORIGIN, LICENCE_SCOPE } from '../src/data/siteConfig';
+import { p1Copy } from '../src/data/portalP1Copy';
 import type { ProductRecallSummary } from './ingest/store';
 
 const LANGUAGE_LABEL: Record<UILanguage, string> = {
@@ -161,6 +162,20 @@ export function recallFacets(records: RecallRecord[]): RecallFacets {
 }
 
 
+/**
+ * Links to the two P1 pages, written into the server HTML of every recall page so
+ * a crawler (and a reader without JavaScript) can reach the statistics hub and the
+ * product check from the alert family, not only from the footer.
+ */
+function p1Links(lang: UILanguage, origin: string): string {
+  const copy = p1Copy(lang);
+  return `<p style="font-size:13px"><a href="${escapeHtml(`${origin}${pathIn(lang, '/stats')}`)}">${escapeHtml(
+    copy.statsTitle
+  )}</a> · <a href="${escapeHtml(`${origin}${pathIn(lang, '/check')}`)}">${escapeHtml(
+    copy.checkTitle
+  )}</a></p>`;
+}
+
 function pathIn(lang: UILanguage, suffix: string): string {
   return `${LANGUAGE_META[lang].prefix}${suffix}` || '/';
 }
@@ -274,6 +289,7 @@ function detailNoscript(record: RecallRecord, lang: UILanguage, origin: string):
             )}</a>`
           : ''
       }</p>
+      ${p1Links(lang, origin)}
       <p style="font-size:12px;color:#475569">${escapeHtml(LICENCE_SCOPE[lang])}</p>
       <p style="font-size:12px;color:#475569">${escapeHtml(`${canonicalPath} · ${LANGUAGE_LABEL[lang]}`)}</p>
     </div>`;
@@ -520,6 +536,7 @@ export function recallIndexMeta(
       ${items ? `<ul>${items}</ul>` : `<p>${escapeHtml(copy.empty)}</p>`}
       ${pagination ? `<nav style="margin:16px 0" aria-label="Pagination">${pagination}</nav>` : ''}
       ${facetLinks ? `<h2 style="font-size:17px;margin-top:22px">${escapeHtml(copy.filterTitle)}</h2><ul>${facetLinks}</ul>` : ''}
+      ${p1Links(lang, origin)}
       <p style="font-size:12px;color:#475569">${escapeHtml(LICENCE_SCOPE[lang])}</p>
     </div>`;
 
@@ -636,6 +653,7 @@ export function recallHubMeta(
         <p>${escapeHtml(description)}</p>
         ${items ? `<ul>${items}</ul>` : `<p>${escapeHtml(copy.empty)}</p>`}
         <p><a href="${escapeHtml(`${origin}${pathIn(lang, '/recall')}`)}">${escapeHtml(copy.indexLink)}</a></p>
+        ${p1Links(lang, origin)}
       </div>`,
   };
 }

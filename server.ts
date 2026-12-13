@@ -85,6 +85,10 @@ import {
 } from "./server/ingest/store";
 import { serviceToken } from "./server/ingest/fsRest";
 import { RECALL_SOURCES, type RecallSourceId } from "./server/ingest/types";
+import { computeRecallStats } from "./server/recallStats";
+import { runRecallCheck } from "./server/recallCheck";
+import { checkPageMeta, statsPageMeta } from "./server/recallP1Seo";
+import { repairContributorNames } from "./server/ingest/repairContributors";
 import {
   RECALL_PAGE_SIZE,
   filterRecallRecords,
@@ -376,6 +380,8 @@ type MatchedRoute =
   | { kind: "recallIndex"; lang: UILanguage }
   | { kind: "recallDetail"; id: string; lang: UILanguage }
   | { kind: "recallHub"; hub: "brand" | "model"; key: string; lang: UILanguage }
+  | { kind: "stats"; lang: UILanguage }
+  | { kind: "check"; lang: UILanguage }
   | null;
 
 function languageOf(pathname: string, search: string): UILanguage {
@@ -415,6 +421,11 @@ function matchRoute(pathname: string, search: string): MatchedRoute {
     }
     return { kind: "recallDetail", id: segments[1], lang };
   }
+  // The two P1 pages of the recall family. They are matched before the generic
+  // static views so their server renderer (numbers, tool result) is the one that
+  // answers, not the generic page copy.
+  if (segments.length === 1 && segments[0] === "stats") return { kind: "stats", lang };
+  if (segments.length === 1 && segments[0] === "check") return { kind: "check", lang };
   if (segments.length === 1 && VIEW_PATHS.has(segments[0])) {
     return { kind: "view", view: segments[0], lang };
   }
@@ -720,6 +731,57 @@ async function startServer() {
   });
 
   // ---------------------------------------------------------------------------
+  // 2c-1b. Statistics hub and product check (P1)
+  // ---------------------------------------------------------------------------
+  // Both answers are computed from the same records the alert pages render, so a
+  // number here can always be walked back to the notices it counts.
+  async function loadRecallRecords() {
+    const token = await serviceToken();
+    if (!token) return null;
+    return (await listAllRecallDocuments(token)).map((row) => row.record);
+  }
+
+  app.get("/api/stats", async (_req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=300");
+    const records = await loadRecallRecords();
+    if (!records) {
+      res.status(503).json({ error: "RECALL_STORE_UNAVAILABLE", message: "리콜 저장소를 읽을 수 없습니다." });
+      return;
+    }
+    res.json({
+      schemaVersion: "1.0",
+      license:
+        "Recall facts restated from the publishing authority; original text remains with the source. 82OPEN counts and summaries are CC BY-SA 4.0.",
+      stats: computeRecallStats(records),
+    });
+  });
+
+  app.get("/api/recall-check", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const query = String(req.query.q || "").slice(0, 120).trim();
+    if (query.length < 2) {
+      res.status(400).json({
+        error: "QUERY_TOO_SHORT",
+        message: "모델번호·바코드·브랜드·제품명 중 하나를 두 글자 이상 입력해 주세요.",
+      });
+      return;
+    }
+    const langParam = String(req.query.lang || "").toLowerCase().split("-")[0];
+    const lang = isUILanguage(langParam) ? (langParam as UILanguage) : "ko";
+    const records = await loadRecallRecords();
+    if (!records) {
+      res.status(503).json({ error: "RECALL_STORE_UNAVAILABLE", message: "리콜 저장소를 읽을 수 없습니다." });
+      return;
+    }
+    res.json({
+      schemaVersion: "1.0",
+      license:
+        "Recall facts restated from the publishing authority. This comparison covers the notices 82OPEN has collected, not each authority's whole database.",
+      result: runRecallCheck(records, query, lang),
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // 2c-2. Head tags for a client-side navigation
   // ---------------------------------------------------------------------------
   // Moving between pages inside the app used to leave the previous page's
@@ -760,6 +822,14 @@ async function startServer() {
       const token = await serviceToken();
       const record = token ? await getRecallDocument(token, route.id) : null;
       if (record) meta = recallPageMeta(record, route.lang, CANONICAL_ORIGIN);
+    } else if (route.kind === "stats") {
+      const records = await loadRecallRecords();
+      const stats = computeRecallStats(records || []);
+      meta = statsPageMeta(stats, route.lang, CANONICAL_ORIGIN);
+    } else if (route.kind === "check") {
+      const records = await loadRecallRecords();
+      const stats = computeRecallStats(records || []);
+      meta = checkPageMeta(route.lang, CANONICAL_ORIGIN, null, stats.agencies);
     }
     if (!meta) {
       res.status(404).json({ error: "NOT_FOUND" });
@@ -871,6 +941,23 @@ async function startServer() {
       const catalog = await resolveCatalog();
       const report = await repairRecallModels({ catalog, dryRun });
       if (!dryRun) invalidateRecallCache();
+      res.json(report);
+    } catch (error) {
+      res.status(500).json({ error: "REPAIR_FAILED", message: (error as Error).message });
+    }
+  });
+
+  // One-time repair: move the contributor name on published documents off the old
+  // brand ("82SHOPS AI OSINT (unreviewed)" → "82OPEN AI OSINT (unreviewed)").
+  // Idempotent; `?dryRun=1` reports without writing, like the model repair above.
+  app.post("/internal/repair/contributors", internalAuth, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const dryRun = ["1", "true", "yes"].includes(
+        String(req.query.dryRun ?? req.body?.dryRun ?? "").toLowerCase()
+      );
+      const report = await repairContributorNames({ dryRun });
+      if (!dryRun && report.changed > 0) invalidateRecallCache();
       res.json(report);
     } catch (error) {
       res.status(500).json({ error: "REPAIR_FAILED", message: (error as Error).message });
@@ -1790,6 +1877,26 @@ Strict OSINT Rules:
           facets: recallFacets(all),
         })
       );
+      return;
+    }
+
+    if (route.kind === "stats") {
+      const token = await serviceToken();
+      const records = token ? (await listAllRecallDocuments(token)).map((row) => row.record) : [];
+      await sendHtml(req, res, statsPageMeta(computeRecallStats(records), route.lang, CANONICAL_ORIGIN));
+      return;
+    }
+
+    if (route.kind === "check") {
+      const token = await serviceToken();
+      const records = token ? (await listAllRecallDocuments(token)).map((row) => row.record) : [];
+      const query = String(req.query.q || "").slice(0, 120).trim();
+      // A result page is rendered for a reader without JavaScript, and answered
+      // from the same matcher the API uses. It stays noindex: a thousand query
+      // strings are not a thousand pages.
+      const result = query.length >= 2 ? runRecallCheck(records, query, route.lang) : null;
+      const agencies = computeRecallStats(records).agencies;
+      await sendHtml(req, res, checkPageMeta(route.lang, CANONICAL_ORIGIN, result, agencies));
       return;
     }
 
