@@ -243,6 +243,12 @@ export function recallPageMeta(
     mainEntityOfPage: canonical,
     isAccessibleForFree: true,
     about: productSubject,
+    image: record.product.images.filter((img) => img.url.startsWith('https://')).slice(0, 4).map((img) => img.url),
+    author: {
+      '@type': 'Organization',
+      name: '82SHOPS',
+      url: origin,
+    },
     citation: [record.sourceUrl],
     isBasedOn: record.sourceUrl,
     publisher: {
