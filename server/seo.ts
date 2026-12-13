@@ -18,13 +18,30 @@ import {
   LICENCE_SCOPE,
   LICENCE_URL,
   OPERATING_PRINCIPLES,
+  SITE_BRAND,
+  SITE_DESCRIPTION,
   SITE_NAME,
   SITE_ORIGIN,
 } from '../src/data/siteConfig';
 import { DEFAULT_LANGUAGE, LANGUAGE_META, UI_LANGUAGES, langPrefix } from '../src/i18n/languages';
 import { UI_COPY, msg } from '../src/i18n/translations';
 
-export type Alternates = Record<UILanguage, string> & { xDefault: string };
+export type Alternates = Partial<Record<UILanguage, string>> & { xDefault: string };
+
+/**
+ * Languages whose pages are indexed and listed in the sitemap.
+ *
+ * `ko` and `en` are the two languages a person writes and checks. The other four
+ * carry machine translation drafts: they stay reachable and readable, but a page
+ * whose body is an unreviewed draft is `noindex,follow` and is not advertised in
+ * the sitemap, so an hreflang graph never points a crawler at an unreviewed
+ * translation.
+ */
+export const INDEXABLE_LANGUAGES: UILanguage[] = ['ko', 'en'];
+
+export function isIndexableLanguage(lang: UILanguage): boolean {
+  return INDEXABLE_LANGUAGES.includes(lang);
+}
 
 /** Minimal shape of the recall summary joined onto a product document. */
 export interface ProductRecallLink {
@@ -151,10 +168,15 @@ function absolute(origin: string, pathOrUrl: string | undefined): string | undef
  * The hreflang graph for one page: `paths` gives the path suffix for every
  * language (`/p/x`, `/methodology`, ...) and Korean is the x-default.
  */
-export function languagesForPath(origin: string, paths: Record<UILanguage, string>): Alternates {
-  const out = { xDefault: `${origin}${paths[DEFAULT_LANGUAGE]}` } as Alternates;
+export function languagesForPath(
+  origin: string,
+  paths: Partial<Record<UILanguage, string>>,
+  fallbackPath = '/'
+): Alternates {
+  const out = { xDefault: `${origin}${paths[DEFAULT_LANGUAGE] ?? fallbackPath}` } as Alternates;
   for (const lang of UI_LANGUAGES) {
-    out[lang] = `${origin}${paths[lang]}`;
+    const path = paths[lang];
+    if (path) out[lang] = `${origin}${path}`;
   }
   return out;
 }
@@ -167,6 +189,13 @@ function pathIn(lang: UILanguage, suffix: string): string {
 function alternatesForSuffix(origin: string, suffix: string): Alternates {
   const paths = {} as Record<UILanguage, string>;
   for (const lang of UI_LANGUAGES) paths[lang] = pathIn(lang, suffix);
+  return languagesForPath(origin, paths);
+}
+
+/** hreflang graph restricted to the languages that are actually indexed. */
+export function indexableAlternatesForSuffix(origin: string, suffix: string): Alternates {
+  const paths = {} as Record<UILanguage, string>;
+  for (const lang of INDEXABLE_LANGUAGES) paths[lang] = pathIn(lang, suffix);
   return languagesForPath(origin, paths);
 }
 
@@ -244,12 +273,12 @@ const RECALL_VERIFY_LABEL: Record<UILanguage, string> = {
 };
 
 const PRODUCT_TITLE: Record<UILanguage, (name: string, model: string) => string> = {
-  ko: (name, model) => `${name} · ${model} 사양·매뉴얼·호환 정보 | 82SHOPS`,
-  en: (name, model) => `${name} · ${model} specs, manuals & compatibility | 82SHOPS`,
-  ja: (name, model) => `${name} · ${model} の仕様・マニュアル・互換情報 | 82SHOPS`,
-  zh: (name, model) => `${name} · ${model} 规格、手册与兼容信息 | 82SHOPS`,
-  es: (name, model) => `${name} · ${model}: especificaciones, manuales y compatibilidad | 82SHOPS`,
-  de: (name, model) => `${name} · ${model}: Daten, Handbücher und Kompatibilität | 82SHOPS`,
+  ko: (name, model) => `${name} · ${model} 사양·매뉴얼·호환 정보 | 82OPEN`,
+  en: (name, model) => `${name} · ${model} specs, manuals & compatibility | 82OPEN`,
+  ja: (name, model) => `${name} · ${model} の仕様・マニュアル・互換情報 | 82OPEN`,
+  zh: (name, model) => `${name} · ${model} 规格、手册与兼容信息 | 82OPEN`,
+  es: (name, model) => `${name} · ${model}: especificaciones, manuales y compatibilidad | 82OPEN`,
+  de: (name, model) => `${name} · ${model}: Daten, Handbücher und Kompatibilität | 82OPEN`,
 };
 
 const PRODUCT_DESCRIPTION: Record<
@@ -402,8 +431,8 @@ export function productPageMeta(
       .filter(Boolean)
       .join(', '),
     license: LICENCE_URL,
-    author: { '@type': 'Organization', '@id': `${origin}/#organization`, name: '82SHOPS', url: `${origin}/` },
-    publisher: { '@type': 'Organization', '@id': `${origin}/#organization`, name: '82SHOPS', url: `${origin}/` },
+    author: { '@type': 'Organization', '@id': `${origin}/#organization`, name: '82OPEN', url: `${origin}/` },
+    publisher: { '@type': 'Organization', '@id': `${origin}/#organization`, name: '82OPEN', url: `${origin}/` },
     about: {
       '@type': 'Thing',
       name: localizedName,
@@ -471,8 +500,14 @@ export function productPageMeta(
     title,
     description,
     canonical,
-    alternates: alternatesForSuffix(origin, suffix),
-    robots: 'index, follow, max-image-preview:large',
+    alternates: isIndexableLanguage(lang)
+      ? alternatesForSuffix(origin, suffix)
+      : indexableAlternatesForSuffix(origin, suffix),
+    // A dossier translated by a model is readable but not advertised: the page
+    // says it is a draft, so only ko/en carry an index directive.
+    robots: isIndexableLanguage(lang)
+      ? 'index, follow, max-image-preview:large'
+      : 'noindex, follow',
     ogType: 'article',
     image: absolute(origin, product.imageUrl),
     jsonLd: [dossierLd, breadcrumbLd],
@@ -494,147 +529,147 @@ function viewCopy(view: string, lang: UILanguage): ViewCopy {
   const t = UI_COPY[lang];
   switch (view) {
     case 'catalog':
-      return { title: `${t.heroTitle} | 82SHOPS`, description: t.heroSubtitle };
+      return { title: `${t.heroTitle} | 82OPEN`, description: t.heroSubtitle };
     case 'methodology':
       return {
-        title: `${msg(lang, 'method.eyebrow')} | 82SHOPS`,
+        title: `${msg(lang, 'method.eyebrow')} | 82OPEN`,
         description: msg(lang, 'method.intro'),
       };
     case 'submit':
       return {
-        title: `${t.navSubmit} — 82SHOPS`,
+        title: `${t.navSubmit} — 82OPEN`,
         description: msg(lang, 'view.submitDesc'),
       };
     case 'compare':
       return {
-        title: `${t.navCompare} — ${msg(lang, 'compare.eyebrow')} | 82SHOPS`,
+        title: `${t.navCompare} — ${msg(lang, 'compare.eyebrow')} | 82OPEN`,
         description: msg(lang, 'compare.intro'),
       };
     case 'knowledge':
       return {
-        title: `${msg(lang, 'footer.knowledge')} | 82SHOPS`,
+        title: `${msg(lang, 'footer.knowledge')} | 82OPEN`,
         description: msg(lang, 'view.knowledgeDesc'),
       };
     case 'privacy':
-      return { title: `${msg(lang, 'footer.privacy')} | 82SHOPS`, description: msg(lang, 'view.privacyDesc') };
+      return { title: `${msg(lang, 'footer.privacy')} | 82OPEN`, description: msg(lang, 'view.privacyDesc') };
     case 'terms':
-      return { title: `${msg(lang, 'footer.terms')} | 82SHOPS`, description: msg(lang, 'view.termsDesc') };
+      return { title: `${msg(lang, 'footer.terms')} | 82OPEN`, description: msg(lang, 'view.termsDesc') };
     case 'rights':
-      return { title: `${msg(lang, 'footer.rights')} | 82SHOPS`, description: msg(lang, 'view.rightsDesc') };
+      return { title: `${msg(lang, 'footer.rights')} | 82OPEN`, description: msg(lang, 'view.rightsDesc') };
     case 'admin':
       return {
-        title: `Admin — 82SHOPS`,
+        title: `Admin — 82OPEN`,
         description: 'Administrator-only maintenance console.',
       };
     default:
-      return { title: `${t.heroTitle} | 82SHOPS`, description: t.heroSubtitle };
+      return { title: `${t.heroTitle} | 82OPEN`, description: t.heroSubtitle };
   }
 }
 
 const LEGACY_VIEW_COPY: Record<string, { ko: ViewCopy; en: ViewCopy }> = {
   catalog: {
     ko: {
-      title: '82SHOPS — 세계의 제품 지식, 누구나 자기 언어로',
+      title: '82OPEN — 세계의 제품 지식, 누구나 자기 언어로',
       description:
         '제조사에 종속되지 않은 공익형 제품 지식망. 모델번호·GTIN으로 공식 사양, 원문 매뉴얼 링크, 호환 모델, 다국어 요약을 회원가입·광고 없이 무료로 확인하세요. 메타데이터는 CC BY-SA 4.0으로 공개됩니다.',
     },
     en: {
-      title: '82SHOPS — Open Global Product Intelligence',
+      title: '82OPEN — Open Global Product Intelligence',
       description:
         'An independent, ad-free product knowledge layer. Look up official specifications, manual links, compatible models and multilingual summaries by model number or GTIN — free, no sign-in. Metadata is published under CC BY-SA 4.0.',
     },
   },
   submit: {
     ko: {
-      title: '자료 제출 — 공식 출처로 제품 도감 만들기 | 82SHOPS',
+      title: '자료 제출 — 공식 출처로 제품 도감 만들기 | 82OPEN',
       description:
         '제품 공식 URL, 사양서 텍스트, PDF를 올리면 AI가 초안을 만들고 출처·확인일과 함께 등록됩니다. 게시된 도감은 누구나 무료로 열람하고 QR로 공유할 수 있습니다.',
     },
     en: {
-      title: 'Submit a Source — Build a Product Dossier | 82SHOPS',
+      title: 'Submit a Source — Build a Product Dossier | 82OPEN',
       description:
         'Paste an official product URL, spec text or PDF datasheet. AI drafts the record, you review it, and it is published with its source and verification date for anyone to read and share by QR.',
     },
   },
   compare: {
     ko: {
-      title: '모델 비교 — 사양·호환·출처 나란히 보기 | 82SHOPS',
+      title: '모델 비교 — 사양·호환·출처 나란히 보기 | 82OPEN',
       description:
         '최대 3개 모델의 기술 사양, 출처, 호환 관계를 나란히 비교합니다. 모든 비교는 공개된 원문 출처 링크와 함께 제공됩니다.',
     },
     en: {
-      title: 'Compare Models Side by Side | 82SHOPS',
+      title: 'Compare Models Side by Side | 82OPEN',
       description:
         'Compare up to three models across specifications, provenance and compatibility, with links to the original sources for every value.',
     },
   },
   methodology: {
     ko: {
-      title: '검증 원칙 — 등록됨 ≠ 검증됨 | 82SHOPS',
+      title: '검증 원칙 — 등록됨 ≠ 검증됨 | 82OPEN',
       description:
-        '82SHOPS가 제품 정보를 수집·검증·표기하는 원칙: 1차 출처 우선, 확인일 표기, AI 초안 구분, 광고·유료 노출 없음, 원문 저작권 존중.',
+        '82OPEN가 제품 정보를 수집·검증·표기하는 원칙: 1차 출처 우선, 확인일 표기, AI 초안 구분, 광고·유료 노출 없음, 원문 저작권 존중.',
     },
     en: {
-      title: 'Verification Methodology — Registered is not Verified | 82SHOPS',
+      title: 'Verification Methodology — Registered is not Verified | 82OPEN',
       description:
-        'How 82SHOPS collects, verifies and labels product data: primary sources first, explicit verification dates, AI drafts marked as drafts, no ads or paid placement, manufacturer copyright respected.',
+        'How 82OPEN collects, verifies and labels product data: primary sources first, explicit verification dates, AI drafts marked as drafts, no ads or paid placement, manufacturer copyright respected.',
     },
   },
   knowledge: {
     ko: {
-      title: 'Knowledge Base — 제품 OSINT·정품 검증 가이드 | 82SHOPS',
+      title: 'Knowledge Base — 제품 OSINT·정품 검증 가이드 | 82OPEN',
       description:
         '모델번호·지역 SKU·GTIN 교차 검증, GS1 Mod-10 체크 디지트 검사기, 정품 판별, 원문 출처 확인 방법을 정리한 무료 교육 자료.',
     },
     en: {
-      title: 'Knowledge Base — Product OSINT & GTIN Verification | 82SHOPS',
+      title: 'Knowledge Base — Product OSINT & GTIN Verification | 82OPEN',
       description:
         'Free guides on identifier triangulation, GS1 Mod-10 check-digit validation, counterfeit checks and primary-source research for product data.',
     },
   },
   privacy: {
     ko: {
-      title: '개인정보 처리방침 | 82SHOPS',
+      title: '개인정보 처리방침 | 82OPEN',
       description:
         '회원가입 없이 열람할 수 있으며, 계정은 저장·기여 시에만 선택적으로 사용됩니다. 수집 항목, 보관, 제3자(Google Firebase·Gemini·GA4), 광고 미사용을 안내합니다.',
     },
     en: {
-      title: 'Privacy Policy | 82SHOPS',
+      title: 'Privacy Policy | 82OPEN',
       description:
         'No account is required to read anything. This policy explains what is stored when you optionally sign in, how AI requests are processed, which processors are used, and that no advertising or data sale takes place.',
     },
   },
   terms: {
     ko: {
-      title: '이용약관 | 82SHOPS',
+      title: '이용약관 | 82OPEN',
       description:
         '무료·비상업 공익 서비스의 이용 조건, 콘텐츠 라이선스(CC BY-SA 4.0 메타데이터 / 제조사 원문 저작권), 금지 행위, 보증의 한계를 안내합니다.',
     },
     en: {
-      title: 'Terms of Use | 82SHOPS',
+      title: 'Terms of Use | 82OPEN',
       description:
         'Terms for this free, non-commercial public-interest service: content licensing, acceptable use, absence of warranty, and how corrections are handled.',
     },
   },
   rights: {
     ko: {
-      title: '저작권·정정·권리침해 신고 | 82SHOPS',
+      title: '저작권·정정·권리침해 신고 | 82OPEN',
       description:
         '제조사·권리자를 위한 안내: 원문 매뉴얼은 링크만 제공하며 복제하지 않습니다. 삭제·정정 요청은 sockopower@gmail.com으로 접수하며 처리 절차와 기한을 안내합니다.',
     },
     en: {
-      title: 'Copyright, Corrections & Takedown Requests | 82SHOPS',
+      title: 'Copyright, Corrections & Takedown Requests | 82OPEN',
       description:
         'For manufacturers and rights holders: manuals are linked, never copied. Request a correction or removal at sockopower@gmail.com; process and response times are described here.',
     },
   },
   admin: {
     ko: {
-      title: '관리자 검토 콘솔 | 82SHOPS',
+      title: '관리자 검토 콘솔 | 82OPEN',
       description: '오류 제보와 소유권 신청을 처리하는 관리자 전용 화면입니다.',
     },
     en: {
-      title: 'Maintenance Console | 82SHOPS',
+      title: 'Maintenance Console | 82OPEN',
       description: 'Administrator-only console for resolving error reports and ownership claims.',
     },
   },
@@ -660,6 +695,8 @@ export function viewPageMeta(
       '@id': `${origin}/#website`,
       url: `${origin}/`,
       name: SITE_NAME,
+      alternateName: [SITE_BRAND, '82OPEN Global Product Intelligence'],
+      description: SITE_DESCRIPTION.en,
       inLanguage: UI_LANGUAGES.map((code) => LANGUAGE_META[code].htmlLang),
       isAccessibleForFree: true,
       license: LICENCE_URL,
@@ -673,10 +710,16 @@ export function viewPageMeta(
       '@context': 'https://schema.org',
       '@type': 'Organization',
       '@id': `${origin}/#organization`,
-      name: '82SHOPS',
+      name: SITE_NAME,
+      alternateName: [SITE_BRAND],
       url: `${origin}/`,
       logo: `${origin}/favicon-192.png`,
       email: CONTACT_EMAIL,
+      // Named as its own entity: same-name pages on a sibling subdomain are what
+      // made this project read as part of the 82shops.com RWA desk.
+      description: SITE_DESCRIPTION.en,
+      disambiguatingDescription:
+        'A public-interest product and recall intelligence project, operated separately from 82shops.com (an English RWA and real-estate desk) and from vow.ai.kr.',
       contactPoint: [
         {
           '@type': 'ContactPoint',
@@ -743,12 +786,14 @@ export function renderHeadTags(meta: PageMeta, origin: string): string {
     .replace(/&/g, '\\u0026');
 
   const hreflang = [
-    ...UI_LANGUAGES.map(
-      (code) =>
-        `<link rel="alternate" hreflang="${LANGUAGE_META[code].hreflang}" href="${escapeHtml(
-          meta.alternates[code]
-        )}" />`
-    ),
+    ...Object.keys(meta.alternates)
+      .filter((code) => code !== 'xDefault')
+      .map(
+        (code) =>
+          `<link rel="alternate" hreflang="${LANGUAGE_META[code as UILanguage].hreflang}" href="${escapeHtml(
+            meta.alternates[code as UILanguage] as string
+          )}" />`
+      ),
     `<link rel="alternate" hreflang="x-default" href="${escapeHtml(meta.alternates.xDefault)}" />`,
   ];
 
@@ -766,7 +811,7 @@ export function renderHeadTags(meta: PageMeta, origin: string): string {
     `<link rel="license" href="${escapeHtml(LICENCE_URL)}" />`,
     ...hreflang,
     `<meta property="og:type" content="${meta.ogType}" />`,
-    `<meta property="og:site_name" content="${escapeHtml('82SHOPS Open Global Product Intelligence')}" />`,
+    `<meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />`,
     `<meta property="og:url" content="${escapeHtml(meta.canonical)}" />`,
     `<meta property="og:title" content="${escapeHtml(meta.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
@@ -837,7 +882,14 @@ export function buildSitemap(
   options: {
     baseUrl?: string;
     /** Recall pages to append: index, details, and brand/model hubs. */
-    recallEntries?: Array<{ suffix: string; lastmod: string; changefreq: string; priority: string }>;
+    recallEntries?: Array<{
+      suffix: string;
+      lastmod: string;
+      changefreq: string;
+      priority: string;
+      /** Languages to publish this URL in. Defaults to the indexable set. */
+      languages?: UILanguage[];
+    }>;
   } = {}
 ): string {
   const today = new Date().toISOString().split('T')[0];
@@ -856,10 +908,16 @@ export function buildSitemap(
 
   const entries: string[] = [];
 
-  const urlEntry = (suffix: string, changefreq: string, priority: string, lastmod: string) => {
+  const urlEntry = (
+    suffix: string,
+    changefreq: string,
+    priority: string,
+    lastmod: string,
+    languages: UILanguage[] = INDEXABLE_LANGUAGES
+  ) => {
     const loc = (lang: UILanguage) => `${base}${pathIn(lang, suffix)}`;
-    for (const lang of UI_LANGUAGES) {
-      const alternates = UI_LANGUAGES.map(
+    for (const lang of languages) {
+      const alternates = languages.map(
         (code) =>
           `    <xhtml:link rel="alternate" hreflang="${LANGUAGE_META[code].hreflang}" href="${escapeXml(
             loc(code)
@@ -867,7 +925,7 @@ export function buildSitemap(
       );
       alternates.push(
         `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(
-          loc(DEFAULT_LANGUAGE)
+          loc(languages.includes(DEFAULT_LANGUAGE) ? DEFAULT_LANGUAGE : languages[0])
         )}" />`
       );
       entries.push(
@@ -881,7 +939,9 @@ export function buildSitemap(
   };
 
   for (const item of staticPaths) {
-    urlEntry(item.path, item.changefreq, item.priority.toFixed(1), today);
+    // Policy and tool pages are translated by hand, so all six languages stay in
+    // the sitemap for them.
+    urlEntry(item.path, item.changefreq, item.priority.toFixed(1), today, UI_LANGUAGES);
   }
 
   for (const product of products) {
@@ -890,7 +950,13 @@ export function buildSitemap(
   }
 
   for (const recall of options.recallEntries || []) {
-    urlEntry(recall.suffix, recall.changefreq, recall.priority, escapeXml(recall.lastmod));
+    urlEntry(
+      recall.suffix,
+      recall.changefreq,
+      recall.priority,
+      escapeXml(recall.lastmod),
+      recall.languages || INDEXABLE_LANGUAGES
+    );
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -900,7 +966,7 @@ ${entries.join('\n')}
 }
 
 export function buildRobots(origin: string): string {
-  return `# 82SHOPS Open Global Product Intelligence — public-interest product knowledge
+  return `# 82OPEN Open Global Product Intelligence — public-interest product knowledge
 # Free to read without an account. Metadata CC BY-SA 4.0; manuals belong to their manufacturers.
 
 User-agent: *
@@ -918,7 +984,7 @@ Sitemap: ${origin}/sitemap.xml
 export function renderNotFoundPage(lang: UILanguage, origin: string): string {
   const labels = DOC_LABELS[lang];
   const home = pathIn(lang, '');
-  const title = `${msg(lang, 'notfound.title')} | 82SHOPS`;
+  const title = `${msg(lang, 'notfound.title')} | 82OPEN`;
   return `<!doctype html>
 <html lang="${LANGUAGE_META[lang].htmlLang}">
   <head>
@@ -939,7 +1005,7 @@ export function renderNotFoundPage(lang: UILanguage, origin: string): string {
   </head>
   <body>
     <main>
-      <p style="font-size:12px;letter-spacing:.04em;color:#64748b;margin:0 0 8px">82SHOPS · OPEN GLOBAL PRODUCT INTELLIGENCE</p>
+      <p style="font-size:12px;letter-spacing:.04em;color:#64748b;margin:0 0 8px">82OPEN · OPEN GLOBAL PRODUCT INTELLIGENCE</p>
       <h1>${escapeHtml(msg(lang, 'notfound.title'))}</h1>
       <p>${escapeHtml(msg(lang, 'notfound.body'))}</p>
       <ul>

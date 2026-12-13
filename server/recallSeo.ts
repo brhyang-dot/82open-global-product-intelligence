@@ -16,7 +16,8 @@ import type { UILanguage } from '../src/types';
 import { LANGUAGE_META, UI_LANGUAGES } from '../src/i18n/languages';
 import type { RecallRecord } from './ingest/types';
 import type { RecallCopy } from '../src/data/recallCopy';
-import { escapeHtml, isoDateTime, languagesForPath, type PageMeta } from './seo';
+import { escapeHtml, indexableAlternatesForSuffix, isIndexableLanguage, isoDateTime, languagesForPath, type Alternates, type PageMeta } from './seo';
+import { modelTokens } from './ingest/normalize';
 import { RECALL_COPY } from '../src/data/recallCopy';
 import { SITE_NAME, SITE_ORIGIN, LICENCE_SCOPE } from '../src/data/siteConfig';
 import type { ProductRecallSummary } from './ingest/store';
@@ -29,6 +30,136 @@ const LANGUAGE_LABEL: Record<UILanguage, string> = {
   es: 'Español',
   de: 'Deutsch',
 };
+
+/** A brand or model hub needs this many alerts before it is a page worth indexing. */
+export const RECALL_HUB_MIN_RECORDS = 3;
+
+/** Records per server-rendered index page and per browser page. */
+export const RECALL_PAGE_SIZE = 50;
+
+/** Filter that both the API and the server-rendered index understand. */
+export interface RecallFilter {
+  q?: string;
+  source?: string;
+  brand?: string;
+  model?: string;
+  risk?: string;
+  category?: string;
+  country?: string;
+  productId?: string;
+  year?: string;
+  gtin?: string;
+}
+
+export function filterRecallRecords(records: RecallRecord[], filter: RecallFilter): RecallRecord[] {
+  let out = records;
+  const q = (filter.q || '').trim().toLowerCase();
+  if (filter.source) out = out.filter((record) => record.source === filter.source);
+  if (filter.brand) out = out.filter((record) => slugKey(record.product.brand || '') === slugKey(filter.brand as string));
+  if (filter.model) {
+    const wanted = filter.model.trim().toUpperCase();
+    out = out.filter((record) =>
+      [record.product.model, ...(record.product.models || [])]
+        .filter(Boolean)
+        .some((value) =>
+          value === filter.model ||
+          value.toUpperCase() === wanted ||
+          modelTokens(value).some((token) => token.toUpperCase() === wanted)
+        )
+    );
+  }
+  if (filter.risk) {
+    const wanted = filter.risk.toLowerCase();
+    out = out.filter((record) => record.hazard.riskTypes.join(' ').toLowerCase().includes(wanted));
+  }
+  if (filter.category) {
+    out = out.filter((record) => slugKey(record.product.categorySource || '') === slugKey(filter.category as string));
+  }
+  if (filter.country) {
+    out = out.filter((record) =>
+      slugKey(`${record.notifyingCountry || ''} ${record.jurisdiction || ''}`).includes(slugKey(filter.country as string))
+    );
+  }
+  if (filter.year) {
+    out = out.filter((record) => record.publishedAt.startsWith(filter.year as string));
+  }
+  if (filter.productId) out = out.filter((record) => record.match.dossierId === filter.productId);
+  if (filter.gtin) {
+    const digits = (filter.gtin || '').replace(/\D/g, '');
+    out = out.filter((record) => (record.product.barcode || '').replace(/\D/g, '') === digits);
+  }
+  if (q) {
+    out = out.filter((record) =>
+      [
+        record.title,
+        record.summary,
+        record.product.name,
+        record.product.nameOriginal || '',
+        record.product.brand || '',
+        record.product.model || '',
+        ...(record.product.models || []),
+        record.product.barcode || '',
+        record.sourceRecordId,
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    );
+  }
+  return out;
+}
+
+export interface RecallFacetItem {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export interface RecallFacets {
+  sources: RecallFacetItem[];
+  risks: RecallFacetItem[];
+  categories: RecallFacetItem[];
+  countries: RecallFacetItem[];
+  years: RecallFacetItem[];
+  brands: RecallFacetItem[];
+}
+
+function countBy(records: RecallRecord[], pick: (record: RecallRecord) => string | undefined): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const record of records) {
+    const value = pick(record);
+    if (!value) continue;
+    counts.set(value, (counts.get(value) || 0) + 1);
+  }
+  return counts;
+}
+
+/** Counts over the *filtered* set, so a facet never offers a dead end. */
+export function recallFacets(records: RecallRecord[]): RecallFacets {
+  const label = (source: string) => SOURCE_LABEL[source as RecallRecord['source']] || source;
+  const toItems = (counts: Map<string, number>, limit = 30, labeler?: (key: string) => string) =>
+    Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([key, count]) => ({ key, label: labeler ? labeler(key) : key, count }));
+
+  const riskCounts = new Map<string, number>();
+  for (const record of records) {
+    for (const risk of new Set(record.hazard.riskTypes)) {
+      riskCounts.set(risk, (riskCounts.get(risk) || 0) + 1);
+    }
+  }
+
+  return {
+    sources: toItems(countBy(records, (r) => r.source), 10, label),
+    risks: toItems(riskCounts, 10),
+    categories: toItems(countBy(records, (r) => (r.product.categorySource ? slugKey(r.product.categorySource) : undefined)), 10),
+    countries: toItems(countBy(records, (r) => r.notifyingCountry || r.jurisdiction), 10),
+    years: toItems(countBy(records, (r) => r.publishedAt.slice(0, 4)), 10),
+    brands: toItems(countBy(records, (r) => r.product.brand), 10),
+  };
+}
+
 
 function pathIn(lang: UILanguage, suffix: string): string {
   return `${LANGUAGE_META[lang].prefix}${suffix}` || '/';
@@ -166,19 +297,17 @@ function faqJsonLd(lang: UILanguage): Record<string, unknown> {
   };
 }
 
-function recallAlternates(origin: string, suffix: string) {
-  const paths: Record<UILanguage, string> = {} as Record<UILanguage, string>;
-  for (const lang of UI_LANGUAGES) paths[lang] = pathIn(lang, suffix);
-  return languagesForPath(origin, paths);
+function recallAlternates(origin: string, suffix: string): Alternates {
+  return indexableAlternatesForSuffix(origin, suffix);
 }
 
 const TITLE_TEMPLATE: Record<UILanguage, (product: string, model: string) => string> = {
-  ko: (product, model) => `${product}${model ? ` ${model}` : ''} 리콜 정보 — 위해 내용·조치·원문 출처 | 82SHOPS`,
-  en: (product, model) => `${product}${model ? ` ${model}` : ''} recall — hazard, remedy and official source | 82SHOPS`,
-  ja: (product, model) => `${product}${model ? ` ${model}` : ''} のリコール情報 — 危険内容・措置・原文出典 | 82SHOPS`,
-  zh: (product, model) => `${product}${model ? ` ${model}` : ''} 召回信息 — 危害、处理措施与官方来源 | 82SHOPS`,
-  es: (product, model) => `${product}${model ? ` ${model}` : ''}: retirada del mercado — riesgo, medidas y fuente oficial | 82SHOPS`,
-  de: (product, model) => `${product}${model ? ` ${model}` : ''}: Rückruf — Gefahr, Maßnahmen und offizielle Quelle | 82SHOPS`,
+  ko: (product, model) => `${product}${model ? ` ${model}` : ''} 리콜 정보 — 위해 내용·조치·원문 출처 | 82OPEN`,
+  en: (product, model) => `${product}${model ? ` ${model}` : ''} recall — hazard, remedy and official source | 82OPEN`,
+  ja: (product, model) => `${product}${model ? ` ${model}` : ''} のリコール情報 — 危険内容・措置・原文出典 | 82OPEN`,
+  zh: (product, model) => `${product}${model ? ` ${model}` : ''} 召回信息 — 危害、处理措施与官方来源 | 82OPEN`,
+  es: (product, model) => `${product}${model ? ` ${model}` : ''}: retirada del mercado — riesgo, medidas y fuente oficial | 82OPEN`,
+  de: (product, model) => `${product}${model ? ` ${model}` : ''}: Rückruf — Gefahr, Maßnahmen und offizielle Quelle | 82OPEN`,
 };
 
 const DESCRIPTION_TEMPLATE: Record<UILanguage, (record: RecallRecord, summary: string) => string> = {
@@ -246,14 +375,16 @@ export function recallPageMeta(
     image: record.product.images.filter((img) => img.url.startsWith('https://')).slice(0, 4).map((img) => img.url),
     author: {
       '@type': 'Organization',
-      name: '82SHOPS',
+      '@id': `${origin}/#organization`,
+      name: SITE_NAME,
       url: origin,
     },
     citation: [record.sourceUrl],
     isBasedOn: record.sourceUrl,
     publisher: {
       '@type': 'Organization',
-      name: '82SHOPS',
+      '@id': `${origin}/#organization`,
+      name: SITE_NAME,
       url: origin,
     },
   };
@@ -262,7 +393,7 @@ export function recallPageMeta(
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: '82SHOPS', item: `${origin}${pathIn(lang, '')}` },
+      { '@type': 'ListItem', position: 1, name: '82OPEN', item: `${origin}${pathIn(lang, '')}` },
       { '@type': 'ListItem', position: 2, name: copy.indexLink, item: `${origin}${pathIn(lang, '/recall')}` },
       { '@type': 'ListItem', position: 3, name: text.title, item: canonical },
     ],
@@ -295,7 +426,7 @@ export function recallPageMeta(
     description,
     canonical,
     alternates: recallAlternates(origin, suffix),
-    robots: 'index, follow, max-image-preview:large',
+    robots: isIndexableLanguage(lang) ? 'index, follow, max-image-preview:large' : 'noindex, follow',
     ogType: 'article',
     image: record.product.images.find((img) => img.url.startsWith('https://'))?.url,
     jsonLd: [articleLd, faqJsonLd(lang), breadcrumbLd],
@@ -304,47 +435,106 @@ export function recallPageMeta(
 }
 
 const INDEX_TITLE: Record<UILanguage, string> = {
-  ko: '세계 제품 리콜 정보 — EU·미국·한국 공표 원문 | 82SHOPS',
-  en: 'Global product recalls — official EU, US and Korean notices | 82SHOPS',
-  ja: '世界の製品リコール情報 — EU・米国・韓国の公式発表 | 82SHOPS',
-  zh: '全球产品召回信息 — 欧盟、美国、韩国官方公告 | 82SHOPS',
-  es: 'Retiradas de productos en el mundo — avisos oficiales | 82SHOPS',
-  de: 'Produktrückrufe weltweit — offizielle Hinweise | 82SHOPS',
+  ko: '세계 제품 리콜 정보 — EU·미국·한국 공표 원문 | 82OPEN',
+  en: 'Global product recalls — official EU, US and Korean notices | 82OPEN',
+  ja: '世界の製品リコール情報 — EU・米国・韓国の公式発表 | 82OPEN',
+  zh: '全球产品召回信息 — 欧盟、美国、韩国官方公告 | 82OPEN',
+  es: 'Retiradas de productos en el mundo — avisos oficiales | 82OPEN',
+  de: 'Produktrückrufe weltweit — offizielle Hinweise | 82OPEN',
 };
 
-/** The recall index (`/recall`, `/:lang/recall`). */
-export function recallIndexMeta(records: RecallRecord[], lang: UILanguage, origin: string): PageMeta {
+/**
+ * The recall index (`/recall`, `/:lang/recall`).
+ *
+ * Server-rendered with one page of real links, a numbered pagination block and
+ * facet links, so a crawler and a reader without JavaScript can both walk to
+ * every alert. Before this, only the first 40 of 177 were in the HTML.
+ */
+export function recallIndexMeta(
+  records: RecallRecord[],
+  lang: UILanguage,
+  origin: string,
+  options: { page?: number; perPage?: number; filter?: RecallFilter; facets?: RecallFacets } = {}
+): PageMeta {
   const copy = RECALL_COPY[lang];
-  const canonical = `${origin}${pathIn(lang, '/recall')}`;
+  const perPage = Math.min(Math.max(options.perPage || RECALL_PAGE_SIZE, 1), 200);
+  const total = records.length;
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  const page = Math.min(Math.max(options.page || 1, 1), pages);
+  const pageRecords = records.slice((page - 1) * perPage, page * perPage);
+  const indexBase = `${origin}${pathIn(lang, '/recall')}`;
+  const pageUrl = (n: number) => (n <= 1 ? indexBase : `${indexBase}?page=${n}`);
+  const canonical = pageUrl(page);
+  const facet = options.filter || {};
 
-  const items = records
-    .slice(0, 40)
+  const items = pageRecords
     .map(
       (record) =>
         `<li><a href="${escapeHtml(
-          `${canonical}/${encodeURIComponent(record.recallId)}`
+          `${indexBase}/${encodeURIComponent(record.recallId)}`
         )}">${escapeHtml(localizedRecall(record, lang).title)}</a> — ${escapeHtml(
           record.publishedAt
-        )} · ${escapeHtml(SOURCE_LABEL[record.source])}</li>`
+        )} · ${escapeHtml(SOURCE_LABEL[record.source])}${
+          record.product.brand ? ` · ${escapeHtml(record.product.brand)}` : ''
+        }${record.product.model ? ` · ${escapeHtml(record.product.model)}` : ''}</li>`
     )
     .join('');
 
+  // Facet links: same page, one query parameter. A facet with 0 matches is not
+  // printed, so a crawler never follows a link into an empty list.
+  const facetLinks = options.facets
+    ? [
+        ...options.facets.sources.map((item) => ({ param: 'source', ...item })),
+        ...options.facets.risks.map((item) => ({ param: 'risk', ...item })),
+      ]
+        .filter((item) => item.count > 0 && item.key !== facet.source && item.key !== facet.risk)
+        .slice(0, 12)
+        .map(
+          (item) =>
+            `<li><a href="${escapeHtml(
+              `${indexBase}?${item.param}=${encodeURIComponent(item.key)}`
+            )}">${escapeHtml(item.label)} (${item.count})</a></li>`
+        )
+        .join('')
+    : '';
+
+  const pagination = Array.from({ length: pages }, (_, i) => i + 1)
+    .filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 2)
+    .map((n) =>
+      n === page
+        ? `<strong>${n}</strong>`
+        : n === page - 1 || n === page + 1 || n === 1 || n === pages
+        ? `<a href="${escapeHtml(pageUrl(n))}">${n}</a>`
+        : `<span>…</span>`
+    )
+    .filter((value, i, all) => !(value === '<span>…</span>' && all[i - 1] === '<span>…</span>'))
+    .join(' ');
+
+  const recordWord = lang === 'ko' ? '건' : 'alerts';
   const noscriptHtml = `
     <div style="max-width:820px;margin:0 auto;padding:32px 20px;font-family:system-ui,-apple-system,'Noto Sans KR',sans-serif;line-height:1.65;color:#0f172a">
       <p style="font-size:12px;color:#475569;margin:0 0 6px">${escapeHtml(SITE_NAME)} · ${escapeHtml(copy.eyebrow)}</p>
       <h1 style="font-size:26px;margin:0 0 10px">${escapeHtml(copy.indexTitle)}</h1>
       <p>${escapeHtml(copy.indexDescription)}</p>
+      <p style="font-size:12px;color:#475569">${total} ${escapeHtml(recordWord)} · ${page}/${pages}</p>
       ${items ? `<ul>${items}</ul>` : `<p>${escapeHtml(copy.empty)}</p>`}
+      ${pagination ? `<nav style="margin:16px 0" aria-label="Pagination">${pagination}</nav>` : ''}
+      ${facetLinks ? `<h2 style="font-size:17px;margin-top:22px">${escapeHtml(copy.filterTitle)}</h2><ul>${facetLinks}</ul>` : ''}
       <p style="font-size:12px;color:#475569">${escapeHtml(LICENCE_SCOPE[lang])}</p>
     </div>`;
 
   return {
     lang,
-    title: clip(INDEX_TITLE[lang], 110),
+    title: clip(
+      page > 1
+        ? `${INDEX_TITLE[lang]} (${page}/${pages})`
+        : INDEX_TITLE[lang],
+      110
+    ),
     description: clip(copy.indexDescription, 300),
     canonical,
     alternates: recallAlternates(origin, '/recall'),
-    robots: 'index, follow, max-image-preview:large',
+    robots: isIndexableLanguage(lang) ? 'index, follow, max-image-preview:large' : 'noindex, follow',
     ogType: 'website',
     jsonLd: [
       {
@@ -362,11 +552,11 @@ export function recallIndexMeta(records: RecallRecord[], lang: UILanguage, origi
         '@context': 'https://schema.org',
         '@type': 'ItemList',
         name: copy.indexLink,
-        numberOfItems: records.length,
-        itemListElement: records.slice(0, 40).map((record, index) => ({
+        numberOfItems: total,
+        itemListElement: pageRecords.map((record, index) => ({
           '@type': 'ListItem',
-          position: index + 1,
-          url: `${canonical}/${encodeURIComponent(record.recallId)}`,
+          position: (page - 1) * perPage + index + 1,
+          url: `${indexBase}/${encodeURIComponent(record.recallId)}`,
           name: localizedRecall(record, lang).title,
         })),
       },
@@ -393,7 +583,7 @@ export function recallHubMeta(
   const description = kind === 'brand' ? copy.brandHubDesc : copy.modelHubDesc;
 
   const items = records
-    .slice(0, 40)
+    .slice(0, 100)
     .map(
       (record) =>
         `<li><a href="${escapeHtml(
@@ -404,11 +594,16 @@ export function recallHubMeta(
 
   return {
     lang,
-    title: clip(`${heading} | 82SHOPS`, 110),
-    description: clip(`${description} 82SHOPS.`, 300),
+    title: clip(`${heading} | 82OPEN`, 110),
+    description: clip(`${description} 82OPEN.`, 300),
     canonical,
     alternates: recallAlternates(origin, suffix),
-    robots: records.length ? 'index, follow, max-image-preview:large' : 'noindex, follow',
+    // A one- or two-alert hub is an alias page, not a topic: it stays reachable
+    // and linked but is never indexed, and the sitemap skips it.
+    robots:
+      records.length >= RECALL_HUB_MIN_RECORDS && isIndexableLanguage(lang)
+        ? 'index, follow, max-image-preview:large'
+        : 'noindex, follow',
     ogType: 'website',
     jsonLd: [
       {
@@ -422,7 +617,7 @@ export function recallHubMeta(
         mainEntity: {
           '@type': 'ItemList',
           numberOfItems: records.length,
-          itemListElement: records.slice(0, 40).map((record, index) => ({
+          itemListElement: records.slice(0, 100).map((record, index) => ({
             '@type': 'ListItem',
             position: index + 1,
             url: `${origin}${pathIn(lang, `/recall/${encodeURIComponent(record.recallId)}`)}`,
@@ -448,8 +643,8 @@ export function recallSitemapEntries(
   const entries: Array<{ suffix: string; lastmod: string; changefreq: string; priority: string }> = [
     { suffix: '/recall', lastmod: new Date().toISOString().slice(0, 10), changefreq: 'daily', priority: '0.9' },
   ];
-  const brandKeys = new Set<string>();
-  const modelKeys = new Set<string>();
+  const brandKeys = new Map<string, number>();
+  const modelKeys = new Map<string, number>();
   for (const record of records) {
     entries.push({
       suffix: `/recall/${encodeURIComponent(record.recallId)}`,
@@ -457,13 +652,25 @@ export function recallSitemapEntries(
       changefreq: 'monthly',
       priority: '0.8',
     });
-    if (record.product.brand) brandKeys.add(slugKey(record.product.brand));
-    if (record.product.model) modelKeys.add(slugKey(record.product.model));
+    if (record.product.brand) {
+      const key = slugKey(record.product.brand);
+      brandKeys.set(key, (brandKeys.get(key) || 0) + 1);
+    }
+    for (const token of record.product.models?.length ? record.product.models : modelTokens(record.product.model || '')) {
+      const key = slugKey(token);
+      if (!key) continue;
+      modelKeys.set(key, (modelKeys.get(key) || 0) + 1);
+    }
   }
-  for (const key of Array.from(brandKeys).slice(0, 200)) {
+  // Only hubs that can stand on their own enter the sitemap: a page carrying one
+  // or two alerts is an alias, and 132 of them were 20% of everything Google was
+  // asked to crawl here.
+  for (const [key, count] of Array.from(brandKeys.entries())) {
+    if (count < RECALL_HUB_MIN_RECORDS) continue;
     entries.push({ suffix: `/recall/brand/${encodeURIComponent(key)}`, lastmod: new Date().toISOString().slice(0, 10), changefreq: 'weekly', priority: '0.6' });
   }
-  for (const key of Array.from(modelKeys).slice(0, 200)) {
+  for (const [key, count] of Array.from(modelKeys.entries())) {
+    if (count < RECALL_HUB_MIN_RECORDS) continue;
     entries.push({ suffix: `/recall/model/${encodeURIComponent(key)}`, lastmod: new Date().toISOString().slice(0, 10), changefreq: 'weekly', priority: '0.6' });
   }
   return entries;

@@ -74,11 +74,22 @@ import {
   verifyDraftToken,
 } from "./server/osint";
 import { runIngest } from "./server/ingest/run";
-import { getRecallDocument, listRecallDocuments, probeStore, readIngestState } from "./server/ingest/store";
+import { repairRecallModels } from "./server/ingest/repair";
+import { modelTokens } from "./server/ingest/normalize";
+import {
+  getRecallDocument,
+  invalidateRecallCache,
+  listAllRecallDocuments,
+  probeStore,
+  readIngestState,
+} from "./server/ingest/store";
 import { serviceToken } from "./server/ingest/fsRest";
 import { RECALL_SOURCES, type RecallSourceId } from "./server/ingest/types";
 import {
+  RECALL_PAGE_SIZE,
+  filterRecallRecords,
   localizedRecall,
+  recallFacets,
   recallHubMeta,
   recallIndexMeta,
   recallPageMeta,
@@ -446,7 +457,7 @@ async function startServer() {
     // Recall pages are part of the crawl surface only when records exist, so a
     // datastore outage cannot publish thousands of 404 URLs.
     const token = await serviceToken();
-    const recalls = token ? (await listRecallDocuments(token, 300)).map((row) => row.record) : [];
+    const recalls = token ? (await listAllRecallDocuments(token)).map((row) => row.record) : [];
     res.header("Content-Type", "application/xml; charset=utf-8");
     res.header("Cache-Control", "public, max-age=600");
     res.send(
@@ -652,49 +663,39 @@ async function startServer() {
       return;
     }
     const limitRaw = Number(req.query.limit);
-    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 300) : 100;
-    const rows = await listRecallDocuments(token, 300);
-    let records = rows.map((row) => row.record);
-
-    const q = String(req.query.q || "").trim().toLowerCase();
-    const source = String(req.query.source || "").trim();
-    const brand = String(req.query.brand || "").trim();
-    const model = String(req.query.model || "").trim().toUpperCase();
-    const gtin = String(req.query.gtin || "").replace(/\D/g, "");
-    const productId = String(req.query.productId || "").trim();
-    const risk = String(req.query.risk || "").trim().toLowerCase();
-
-    if (source) records = records.filter((record) => record.source === source);
-    if (brand) records = records.filter((record) => slugKey(record.product.brand || "") === slugKey(brand));
-    if (model) records = records.filter((record) => (record.product.model || "").toUpperCase() === model);
-    if (gtin) records = records.filter((record) => record.product.barcode === gtin);
-    if (productId) records = records.filter((record) => record.match.dossierId === productId);
-    if (risk) records = records.filter((record) => record.hazard.riskTypes.join(" ").toLowerCase().includes(risk));
-    if (q) {
-      records = records.filter((record) =>
-        [
-          record.title,
-          record.summary,
-          record.product.name,
-          record.product.nameOriginal || "",
-          record.product.brand || "",
-          record.product.model || "",
-          record.product.barcode || "",
-          record.sourceRecordId,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(q)
-      );
-    }
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : RECALL_PAGE_SIZE;
+    const offset = Math.max(0, Number(req.query.offset) || (Number(req.query.page) - 1) * limit || 0);
+    const filter = {
+      q: String(req.query.q || ""),
+      source: String(req.query.source || ""),
+      brand: String(req.query.brand || ""),
+      model: String(req.query.model || ""),
+      risk: String(req.query.risk || ""),
+      category: String(req.query.category || ""),
+      country: String(req.query.country || ""),
+      year: String(req.query.year || ""),
+      productId: String(req.query.productId || ""),
+      gtin: String(req.query.gtin || ""),
+    };
+    const rows = await listAllRecallDocuments(token);
+    const all = rows.map((row) => row.record);
+    const records = filterRecallRecords(all, filter);
 
     res.setHeader("Cache-Control", "public, max-age=120");
     res.json({
-      schemaVersion: "1.0",
-      license: "Recall facts restated from the publishing authority; original text remains with the source. 82SHOPS summaries and translations are CC BY-SA 4.0.",
+      schemaVersion: "1.1",
+      license:
+        "Recall facts restated from the publishing authority; original text remains with the source. 82OPEN summaries and translations are CC BY-SA 4.0.",
       total: records.length,
+      offset,
       limit,
-      recalls: records.slice(0, limit),
+      hasMore: offset + limit < records.length,
+      // Global counts: a facet chip says how many records carry that value in the
+      // whole collection, so switching filters never shows a moving target.
+      facets: recallFacets(all),
+      // The unfiltered figure lets the page say "12 of 177" without a second call.
+      grandTotal: all.length,
+      recalls: records.slice(offset, offset + limit),
       generatedAt: new Date().toISOString(),
     });
   });
@@ -716,6 +717,64 @@ async function startServer() {
     }
     res.setHeader("Cache-Control", "public, max-age=300");
     res.json({ schemaVersion: "1.0", recall: record });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2c-2. Head tags for a client-side navigation
+  // ---------------------------------------------------------------------------
+  // Moving between pages inside the app used to leave the previous page's
+  // <title> in the tab and in shared links. The browser asks here for exactly the
+  // tags the server would have rendered for that path, so both agree.
+  app.get("/api/head", async (req, res) => {
+    const raw = String(req.query.path || "/");
+    const pathname = raw.split("?")[0] || "/";
+    const route = matchRoute(pathname, "");
+    if (!route) {
+      res.status(404).json({ error: "NOT_FOUND" });
+      return;
+    }
+    let meta: PageMeta | null = null;
+    if (route.kind === "view") {
+      const productCount = route.view === "catalog" ? (await resolveCatalog()).length : undefined;
+      meta = viewPageMeta(route.view, route.lang, CANONICAL_ORIGIN, { productCount });
+    } else if (route.kind === "product") {
+      const product = await resolveProduct(route.id);
+      if (product) meta = productPageMeta(product, route.lang, CANONICAL_ORIGIN, null);
+    } else if (route.kind === "recallIndex") {
+      const token = await serviceToken();
+      const all = token ? (await listAllRecallDocuments(token)).map((row) => row.record) : [];
+      meta = recallIndexMeta(all, route.lang, CANONICAL_ORIGIN, { facets: recallFacets(all) });
+    } else if (route.kind === "recallHub") {
+      const token = await serviceToken();
+      const all = token ? (await listAllRecallDocuments(token)).map((row) => row.record) : [];
+      const key = slugKey(route.key);
+      const filtered = all.filter((record) =>
+        route.hub === "brand"
+          ? slugKey(record.product.brand || "") === key
+          : (record.product.models?.length ? record.product.models : modelTokens(record.product.model || "")).some(
+              (value) => slugKey(value) === key
+            )
+      );
+      meta = recallHubMeta(route.hub, route.key, filtered, route.lang, CANONICAL_ORIGIN);
+    } else if (route.kind === "recallDetail") {
+      const token = await serviceToken();
+      const record = token ? await getRecallDocument(token, route.id) : null;
+      if (record) meta = recallPageMeta(record, route.lang, CANONICAL_ORIGIN);
+    }
+    if (!meta) {
+      res.status(404).json({ error: "NOT_FOUND" });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.json({
+      lang: meta.lang,
+      title: meta.title,
+      description: meta.description,
+      canonical: meta.canonical,
+      robots: meta.robots,
+      ogType: meta.ogType,
+      image: meta.image,
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -775,7 +834,7 @@ async function startServer() {
         sources[source] = await readIngestState(token, source);
       }
     }
-    const rows = token ? await listRecallDocuments(token, 300) : [];
+    const rows = token ? await listAllRecallDocuments(token) : [];
     const records = rows.map((row) => row.record);
     res.json({
       storage: { serviceAccountToken: probe.token, recallsCollectionStatus: probe.status },
@@ -799,6 +858,23 @@ async function startServer() {
       })),
       generatedAt: new Date().toISOString(),
     });
+  });
+
+  // One-time repair: rebuild the displayed model field on records published before
+  // the separator fix. Idempotent; `?dryRun=1` reports without writing.
+  app.post("/internal/repair/models", internalAuth, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const dryRun = ["1", "true", "yes"].includes(
+        String(req.query.dryRun ?? req.body?.dryRun ?? "").toLowerCase()
+      );
+      const catalog = await resolveCatalog();
+      const report = await repairRecallModels({ catalog, dryRun });
+      if (!dryRun) invalidateRecallCache();
+      res.json(report);
+    } catch (error) {
+      res.status(500).json({ error: "REPAIR_FAILED", message: (error as Error).message });
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -1694,19 +1770,39 @@ Strict OSINT Rules:
 
     if (route.kind === "recallIndex") {
       const token = await serviceToken();
-      const records = token ? (await listRecallDocuments(token, 300)).map((row) => row.record) : [];
-      await sendHtml(req, res, recallIndexMeta(records, route.lang, CANONICAL_ORIGIN));
+      const all = token ? (await listAllRecallDocuments(token)).map((row) => row.record) : [];
+      const filter = {
+        q: String(req.query.q || ""),
+        source: String(req.query.source || ""),
+        risk: String(req.query.risk || ""),
+        category: String(req.query.category || ""),
+        country: String(req.query.country || ""),
+        year: String(req.query.year || ""),
+      };
+      const filtered = filterRecallRecords(all, filter);
+      await sendHtml(
+        req,
+        res,
+        recallIndexMeta(filtered, route.lang, CANONICAL_ORIGIN, {
+          page: Number(req.query.page) || 1,
+          perPage: RECALL_PAGE_SIZE,
+          filter,
+          facets: recallFacets(all),
+        })
+      );
       return;
     }
 
     if (route.kind === "recallHub") {
       const token = await serviceToken();
-      const all = token ? (await listRecallDocuments(token, 300)).map((row) => row.record) : [];
+      const all = token ? (await listAllRecallDocuments(token)).map((row) => row.record) : [];
       const key = slugKey(route.key);
       const filtered = all.filter((record) =>
         route.hub === "brand"
           ? slugKey(record.product.brand || "") === key
-          : slugKey(record.product.model || "") === key
+          : (record.product.models?.length ? record.product.models : modelTokens(record.product.model || "")).some(
+              (token) => slugKey(token) === key
+            )
       );
       await sendHtml(
         req,
@@ -1726,17 +1822,29 @@ Strict OSINT Rules:
         res.send(renderNotFoundPage(route.lang, CANONICAL_ORIGIN));
         return;
       }
-      // Related alerts are found from the same 300 newest records the index uses:
-      // no extra composite index, and a crawler gets real internal links.
+      // Related alerts come from every stored record, matched on the brand or on
+      // any shared model number — no extra composite index, and a crawler gets
+      // real internal links on each alert page.
       const others = token
-        ? (await listRecallDocuments(token, 300))
+        ? (await listAllRecallDocuments(token))
             .map((row) => row.record)
-            .filter(
-              (item) =>
-                item.recallId !== record.recallId &&
-                ((record.product.brand && slugKey(item.product.brand || "") === slugKey(record.product.brand)) ||
-                  (record.product.model && slugKey(item.product.model || "") === slugKey(record.product.model)))
-            )
+            .filter((item) => {
+              if (item.recallId === record.recallId) return false;
+              if (
+                record.product.brand &&
+                slugKey(item.product.brand || "") === slugKey(record.product.brand)
+              ) {
+                return true;
+              }
+              const mine = new Set(
+                (record.product.models?.length ? record.product.models : modelTokens(record.product.model || "")).map(
+                  (value) => slugKey(value)
+                )
+              );
+              return (item.product.models?.length ? item.product.models : modelTokens(item.product.model || "")).some(
+                (value) => mine.has(slugKey(value))
+              );
+            })
         : [];
       await sendHtml(req, res, recallPageMeta(record, route.lang, CANONICAL_ORIGIN, others));
       return;
