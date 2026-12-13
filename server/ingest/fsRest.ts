@@ -123,12 +123,14 @@ export async function queryCollection(
   token: string,
   collection: string,
   limit: number,
-  orderBy?: { field: string; direction: 'ASCENDING' | 'DESCENDING' }
+  orderBy?: { field: string; direction: 'ASCENDING' | 'DESCENDING' },
+  offset = 0
 ): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
   const structuredQuery: Record<string, unknown> = {
     from: [{ collectionId: collection }],
     limit,
   };
+  if (offset > 0) structuredQuery.offset = offset;
   if (orderBy) structuredQuery.orderBy = [{ field: { fieldPath: orderBy.field }, direction: orderBy.direction }];
 
   const res = await fsFetch(`${REST_ROOT}:runQuery`, {

@@ -15,11 +15,12 @@ import { parseEuSafetyGateXml, euSafetyGateUrl } from '../server/ingest/adapters
 import { parseCpscRecords, cpscUrl } from '../server/ingest/adapters/cpsc';
 import { parseDeviceRecalls, parseFoodEnforcement } from '../server/ingest/adapters/openfda';
 import { parseSafetyKoreaBoard, parseKoreanModels } from '../server/ingest/adapters/safetykorea';
-import { isMod10Gtin, normalizeModel, extractModelFromText, recallIdFor, parseSafetyGateMeasures, extractLegalBasis } from '../server/ingest/normalize';
+import { isMod10Gtin, normalizeModel, extractModelFromText, recallIdFor, parseSafetyGateMeasures, extractLegalBasis, displayModel, modelTokens, modelFieldValue } from '../server/ingest/normalize';
 import { matchRecall, brandsMatch } from '../server/ingest/match';
 import { contentHashOf } from '../server/ingest/store';
+import { repairModelFields, replaceModelInText } from '../server/ingest/repair';
 import { extractBlocks, elementText, elementTexts, stripHtml, dmyToIso } from '../server/ingest/text';
-import { recallPageMeta, recallIndexMeta, recallSitemapEntries, slugKey } from '../server/recallSeo';
+import { recallHubMeta, recallPageMeta, recallIndexMeta, recallSitemapEntries, slugKey } from '../server/recallSeo';
 import { productPageMeta } from '../server/seo';
 import type { ProductDossier } from '../src/types';
 import type { RecallRecord } from '../server/ingest/types';
@@ -70,6 +71,12 @@ const fetchedAt = '2026-12-11T17:00:00.000Z';
   check('Mod-10 rejects a changed digit', !isMod10Gtin('4547648405828'));
   check('Mod-10 rejects a too-short value', !isMod10Gtin('12345'));
   equal('normalizeModel uppercases and strips spaces', normalizeModel('a3305'), 'A3305');
+  equal('displayModel keeps the separator between two numbers', displayModel('29130437 29130438'), '29130437 29130438');
+  equal('modelTokens splits the two numbers', modelTokens('29130437, 29130438'), ['29130437', '29130438']);
+  equal('modelTokens keeps one field as one token', modelTokens('10051641_8156'), ['10051641_8156']);
+  equal('a description in the model field yields no model', modelTokens('Casco protettivo integrale o modulare'), []);
+  equal('modelFieldValue drops a description', modelFieldValue('Casco protettivo integrale o modulare con mentoniera'), undefined);
+  equal('displayModel keeps a type-approval number intact', displayModel('e13*2007/46*1987*00-*07'), 'e13*2007/46*1987*00-*07');
   equal('extractModelFromText reads "model number A3305"', extractModelFromText('the Model number A3305 printed on the back'), 'A3305');
   equal('extractModelFromText ignores "numbers"', extractModelFromText('All model numbers are listed'), undefined);
   equal('recallIdFor builds a stable id', recallIdFor('eu_safety_gate', 'SR/03022/26'), 'sg-SR-03022-26');
@@ -271,7 +278,11 @@ const skRecords = parseSafetyKoreaBoard(read('safetykorea_board_sample.html'), {
   check('recall page carries NewsArticle', types.includes('NewsArticle'));
   check('recall page carries FAQPage', types.includes('FAQPage'));
   check('recall page carries BreadcrumbList', types.includes('BreadcrumbList'));
-  equal('six languages plus x-default', Object.keys(detail.alternates).length, 7);
+  equal('hreflang lists only the indexed languages', Object.keys(detail.alternates).length, 3);
+  check('hreflang keeps x-default', detail.alternates.xDefault.startsWith('https://portal.82shops.com/'));
+  check('korean detail is indexable', detail.robots.startsWith('index'));
+  const japanese = recallPageMeta(sgRecords[0], 'ja', 'https://portal.82shops.com');
+  check('an untranslated-language detail is noindex,follow', japanese.robots === 'noindex, follow', japanese.robots);
   check('canonical is on the public origin', detail.canonical.startsWith('https://portal.82shops.com/recall/sg-SR-03022-26'));
   check('citation points at the source', JSON.stringify(detail.jsonLd).includes('ec.europa.eu'));
   check('detail description is within 300 chars', detail.description.length <= 300, String(detail.description.length));
@@ -290,7 +301,22 @@ const skRecords = parseSafetyKoreaBoard(read('safetykorea_board_sample.html'), {
     entries.filter((entry) => entry.suffix.startsWith('/recall/') && !entry.suffix.includes('/brand/') && !entry.suffix.includes('/model/')).length,
     sgRecords.length
   );
-  check('sitemap includes the brand hub', entries.some((entry) => entry.suffix.startsWith('/recall/brand/')));
+  // The three fixture alerts do not share a brand, so none of their hubs may be
+  // advertised: a one- or two-alert hub is an alias page, not a topic.
+  check('a thin brand hub stays out of the sitemap', !entries.some((entry) => entry.suffix.startsWith('/recall/brand/')));
+  const repeated = [sgRecords[0], { ...sgRecords[0], recallId: 'sg-SR-03022-27' }, { ...sgRecords[0], recallId: 'sg-SR-03022-28' }];
+  check(
+    'a brand with three alerts enters the sitemap',
+    recallSitemapEntries(repeated).some((entry) => entry.suffix.startsWith('/recall/brand/'))
+  );
+  check(
+    'a thin hub page is noindex',
+    recallHubMeta('brand', 'relaxdays', sgRecords.slice(0, 1), 'en', 'https://portal.82shops.com').robots === 'noindex, follow'
+  );
+  check(
+    'a three-alert hub page is indexable',
+    recallHubMeta('brand', 'relaxdays', repeated, 'en', 'https://portal.82shops.com').robots.startsWith('index')
+  );
   equal('slugKey is lowercase and url-safe', slugKey('Relaxdays GmbH'), 'relaxdays-gmbh');
 }
 
@@ -349,6 +375,52 @@ const skRecords = parseSafetyKoreaBoard(read('safetykorea_board_sample.html'), {
   check('korean detail carries the FAQ', meta.noscriptHtml.includes('자주 묻는 질문'));
   check('korean detail cites the source url', meta.noscriptHtml.includes('alertDetail/10119279'));
   check('detail lists no untranslated marker as translated', meta.noscriptHtml.includes('원문 언어로 표시'));
+}
+
+// ---------------------------------------------------------------------------
+// model repair for records written before the separator fix
+// ---------------------------------------------------------------------------
+{
+  const glued: RecallRecord = {
+    ...sgRecords[0],
+    title: 'Rainwater harvesting systems (KSB) model 29130437 29130438',
+    summary: 'Rainwater harvesting systems by KSB model 29130437 29130438.',
+    product: {
+      ...sgRecords[0].product,
+      model: '2913043729130438',
+      models: ['29130437, 29130438', '29130437', '29130438'],
+    },
+  };
+  const fixed = repairModelFields(glued);
+  equal('repair restores the separator', fixed.model, '29130437, 29130438');
+  equal('repair keeps both numbers as tokens', fixed.models, ['29130437', '29130438']);
+
+  const prose: RecallRecord = {
+    ...sgRecords[0],
+    title: 'Motorcycle helmet (Osbe) model Casco protettivo integrale o modulare con mentoniera',
+    product: {
+      ...sgRecords[0].product,
+      model: 'CASCOPROTETTIVOINTEGRALEOMODULARECONMENTONIERA',
+      models: ['Casco protettivo integrale o modulare con mentoniera'],
+    },
+  };
+  const dropped = repairModelFields(prose);
+  equal('a description is not kept as a model', dropped.model, undefined);
+  equal(
+    'the headline loses a description posing as a model',
+    replaceModelInText(prose.title, ['Casco protettivo integrale o modulare con mentoniera'], undefined),
+    'Motorcycle helmet (Osbe)'
+  );
+  equal(
+    'a headline that already carries the repaired value is untouched',
+    replaceModelInText('Drill model HGFS210100, YC01', ['HGFS210100,YC01', 'HGFS210100', 'YC01'], 'HGFS210100, YC01'),
+    'Drill model HGFS210100, YC01'
+  );
+  equal(
+    'a piece of a multi-model field is never replaced in the headline',
+    replaceModelInText('Motorcycle (Triumph) model L101, L101R', ['L101,L101R', 'L101', 'L101R'], 'L101, L101R'),
+    'Motorcycle (Triumph) model L101, L101R'
+  );
 }
 
 // ---------------------------------------------------------------------------

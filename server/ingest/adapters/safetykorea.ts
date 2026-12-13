@@ -18,7 +18,8 @@ import {
   extractModelFromText,
   finalizeRecord,
   firstValidGtin,
-  normalizeModel,
+  modelFieldValue,
+  modelTokens,
   recallIdFor,
   riskTypesFromText,
 } from '../normalize';
@@ -54,7 +55,7 @@ export function parseKoreanModels(raw: string | undefined): { primary?: string; 
     }
   }
   const unique = Array.from(new Set(candidates.map((c) => c.trim()).filter(Boolean))).slice(0, 12);
-  const primary = normalizeModel(baseMatch?.[1] || unique[0]);
+  const primary = modelFieldValue(baseMatch?.[1] || unique[0]);
   return { primary: primary || undefined, all: unique };
 }
 
@@ -82,7 +83,8 @@ export function parseSafetyKoreaBoard(
 
     const { primary, all } = parseKoreanModels(modelCell);
     const modelFromText = !primary;
-    const model = primary || normalizeModel(extractModelFromText(cleanText(stripHtml(modelCell))));
+    const model = primary || modelFieldValue(extractModelFromText(cleanText(stripHtml(modelCell))));
+    const modelList = modelTokens(`${model || ''} ${all.join(' ')}`);
     const barcode = firstValidGtin([barcodeCell, ...barcodeCell.split(/[,;/\s]+/)]);
     const image = firstImageSrc(cells[1], 'https://www.safetykorea.kr');
     const imageAlt = firstImageAlt(cells[1]);
@@ -114,7 +116,7 @@ export function parseSafetyKoreaBoard(
           name: productName,
           brand: company || undefined,
           model: model || undefined,
-          models: all.length ? all : undefined,
+          models: modelList.length ? modelList : undefined,
           modelFromText,
           barcode,
           categorySource: recallKind || undefined,
@@ -171,7 +173,7 @@ export async function fetchSafetyKorea(
       method: 'POST',
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (compatible; 82SHOPS-RecallIngest/1.0; +https://portal.82shops.com/methodology)',
+          'Mozilla/5.0 (compatible; 82OPEN-RecallIngest/1.0; +https://portal.82shops.com/methodology)',
         'Content-Type': 'application/x-www-form-urlencoded',
         Referer: BOARD_URL,
         Accept: 'text/html,application/xhtml+xml',

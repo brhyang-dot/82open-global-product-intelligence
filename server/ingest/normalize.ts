@@ -38,6 +38,11 @@ export function firstValidGtin(candidates: Array<string | undefined>): string | 
 /**
  * Comparable model number: upper case, no spaces, only `A-Z0-9._/-`.
  * Returns '' when nothing usable remains, so callers never match on junk.
+ *
+ * This is a comparison key only. Never store its output as the displayed model:
+ * "29130437 29130438" is two numbers, and gluing them into "2913043729130438"
+ * produced a headline, an H1 and a hub URL that nobody could search for. Use
+ * `displayModel()` for anything a reader sees.
  */
 export function normalizeModel(value: string | undefined | null): string {
   const clean = (value || '')
@@ -45,6 +50,51 @@ export function normalizeModel(value: string | undefined | null): string {
     .replace(/\s+/g, '')
     .replace(/[^A-Z0-9._/-]/g, '');
   return clean.length >= 2 && /\d/.test(clean) ? clean : clean.length >= 4 ? clean : '';
+}
+
+/**
+ * A model field as the source published it: one line, single spaces, no control
+ * characters, capped — but every separator between numbers is kept. Safety Gate
+ * publishes "29130437 29130438" and "10051641_8156"; only the second is one
+ * identifier.
+ */
+export function displayModel(value: string | undefined | null): string {
+  const clean = (value || '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[^\p{L}\p{N}._/,\-+()* ]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,;/]+|[\s,;/]+$/g, '')
+    .trim();
+  return clean.slice(0, 80).trim();
+}
+
+/**
+ * The individual identifiers inside a model field. A token counts as a model
+ * number only when it carries a digit, so a source that put a description in the
+ * model field ("Casco protettivo integrale o modulare con mentoniera") yields no
+ * model instead of a hub page nobody searches for.
+ */
+export function modelTokens(value: string | undefined | null): string[] {
+  const raw = displayModel(value);
+  if (!raw) return [];
+  const parts = raw
+    .split(/[,;/]|\s+/)
+    .map((part) => part.replace(/^[._-]+|[._-]+$/g, '').trim())
+    .filter(Boolean);
+  const tokens = parts.filter(
+    (part) =>
+      part.length >= 2 &&
+      part.length <= 40 &&
+      /\d/.test(part) &&
+      !MODEL_STOPWORDS.has(part.toUpperCase()) &&
+      !/^\d{4}-\d{2}-\d{2}$/.test(part)
+  );
+  return Array.from(new Set(tokens)).slice(0, 12);
+}
+
+/** Display value for a model field, or undefined when it holds no identifier. */
+export function modelFieldValue(value: string | undefined | null): string | undefined {
+  return modelTokens(value).length ? displayModel(value) || undefined : undefined;
 }
 
 const MODEL_STOPWORDS = new Set([
@@ -243,16 +293,18 @@ export function riskTypesFromText(text: string | undefined): string[] {
 export function finalizeRecord(record: RecallRecord): RecallRecord {
   const models = Array.from(
     new Set(
-      (record.product.models || [])
-        .map((m) => m.trim())
-        .filter((m) => m.length > 0)
+      modelTokens([record.product.model, ...(record.product.models || [])].join(' '))
     )
   ).slice(0, 12);
+  // The displayed model is the source's own field when it holds an identifier;
+  // otherwise it is the identifiers we could take out of it.
+  const display = record.product.model ? displayModel(record.product.model) : '';
+  const model = display && modelTokens(display).length ? display : models.join(', ') || undefined;
   return {
     ...record,
     product: {
       ...record.product,
-      model: record.product.model ? record.product.model.trim() : undefined,
+      model,
       models: models.length ? models : undefined,
     },
     hazard: {

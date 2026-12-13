@@ -18,7 +18,7 @@ import {
   extractModelFromText,
   finalizeRecord,
   firstValidGtin,
-  normalizeModel,
+  modelFieldValue,
   recallIdFor,
   riskTypesFromText,
 } from '../normalize';
@@ -90,10 +90,10 @@ export function parseCpscRecords(
     const importer = shortCompanyName(item.Importers?.[0]?.Name);
     const brand = manufacturer || importer;
 
-    const modelField = normalizeModel(firstProduct.Model);
+    const modelField = firstProduct.Model ? modelFieldValue(firstProduct.Model) : undefined;
     const modelFromText = !modelField;
     const modelToken = modelField || extractModelFromText(description);
-    const model = normalizeModel(modelToken);
+    const model = modelField || modelFieldValue(modelToken);
     const barcode = firstValidGtin((item.ProductUPCs || []).map((u) => u.UPC));
 
     const hazardNames = (item.Hazards || []).map((h) => cleanText(h.Name || '')).filter(Boolean);

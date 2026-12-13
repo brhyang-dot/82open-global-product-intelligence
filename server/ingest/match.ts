@@ -13,7 +13,7 @@
  */
 import type { ProductDossier } from '../../src/types';
 import type { RecallMatch, RecallRecord } from './types';
-import { digitsOnly, normalizeModel } from './normalize';
+import { digitsOnly, modelTokens, normalizeModel } from './normalize';
 
 const LEGAL_SUFFIX = /\b(inc|llc|ltd|co|corp|corporation|company|gmbh|ag|plc|pty|sa|srl|bv|korea|한국|주식회사|\(주\))\b/gi;
 
@@ -33,7 +33,12 @@ export function brandsMatch(a: string | undefined, b: string | undefined): boole
 }
 
 function modelCandidates(record: RecallRecord): string[] {
-  const raw = [record.product.model, ...(record.product.models || [])];
+  // One field can hold several numbers ("29130437 29130438"): each is a
+  // candidate on its own, never the concatenation of them.
+  const raw = [
+    ...modelTokens(record.product.model),
+    ...(record.product.models || []).flatMap((value) => modelTokens(value)),
+  ];
   return Array.from(new Set(raw.map((value) => normalizeModel(value)).filter(Boolean)));
 }
 

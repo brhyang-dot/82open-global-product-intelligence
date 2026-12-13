@@ -14,7 +14,8 @@ import {
   extractLegalBasis,
   finalizeRecord,
   firstValidGtin,
-  normalizeModel,
+  modelFieldValue,
+  modelTokens,
   parseSafetyGateMeasures,
   recallIdFor,
 } from '../normalize';
@@ -55,7 +56,10 @@ export function parseEuSafetyGateXml(
     const tradeName = elementText(block, 'name');
     const brand = elementText(block, 'brand');
     const modelRaw = elementText(block, 'type_numberOfModel');
-    const model = normalizeModel(modelRaw);
+    // Keep the published field ("29130437 29130438" is two identifiers) and take
+    // the individual numbers from it for matching and model hubs.
+    const model = modelFieldValue(modelRaw);
+    const models = modelTokens(modelRaw);
     const barcode = firstValidGtin([elementText(block, 'barcode')]);
     const riskRaw = elementText(block, 'riskType') || '';
     const riskTypes = riskRaw
@@ -103,8 +107,8 @@ export function parseEuSafetyGateXml(
           name: productName,
           nameOriginal: tradeName && tradeName !== productName ? tradeName : undefined,
           brand,
-          model: model || undefined,
-          models: modelRaw ? [modelRaw, ...modelRaw.split(/[,;]/).map((m) => m.trim())] : undefined,
+          model,
+          models: models.length ? models : undefined,
           batch: elementText(block, 'batchNumber'),
           barcode,
           categorySource: elementText(block, 'category'),

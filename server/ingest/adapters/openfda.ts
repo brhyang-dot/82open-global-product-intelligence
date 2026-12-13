@@ -16,7 +16,7 @@ import {
   extractLegalBasis,
   extractModelFromText,
   finalizeRecord,
-  normalizeModel,
+  modelFieldValue,
   recallIdFor,
   riskTypesFromText,
 } from '../normalize';
@@ -101,7 +101,7 @@ export function parseDeviceRecalls(
     const productDescription = cleanText(item.product_description || '');
     const productName = productNameFromDescription(productDescription);
     const reason = cleanText(item.reason_for_recall || '');
-    const model = normalizeModel(extractModelFromText(`${item.code_info || ''} ${productDescription}`));
+    const model = modelFieldValue(extractModelFromText(`${item.code_info || ''} ${productDescription}`));
     const { title, summary } = composeTitleAndSummary({
       productName,
       brand: cleanText(item.recalling_firm || '') || undefined,

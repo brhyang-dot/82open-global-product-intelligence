@@ -187,6 +187,49 @@ export async function listRecallDocuments(
   return rows.map((row) => ({ id: row.id, record: normalizeStoredRecall(row.id, row.data) }));
 }
 
+/**
+ * Every stored alert, newest first, in pages of 300.
+ *
+ * The old reader stopped at 300 while the index and the sitemap were built from
+ * that answer, so once the collection grew past 300 the rest of the records
+ * would have disappeared from the site with no error anywhere. A page is cheap
+ * (one REST call) and 60 seconds of memo keeps hub pages from re-reading it.
+ */
+export async function listAllRecallDocuments(
+  token: string,
+  options: { max?: number; pageSize?: number; refresh?: boolean } = {}
+): Promise<Array<{ id: string; record: RecallRecord }>> {
+  const max = options.max ?? 5000;
+  const pageSize = Math.min(Math.max(options.pageSize ?? 300, 1), 500);
+  const cacheKey = token.slice(-12);
+  const now = Date.now();
+  if (!options.refresh && recallCache && recallCache.key === cacheKey && recallCache.expiresAt > now) {
+    return recallCache.rows;
+  }
+  const rows: Array<{ id: string; record: RecallRecord }> = [];
+  for (let offset = 0; offset < max; offset += pageSize) {
+    const page = await queryCollection(
+      token,
+      RECALLS,
+      pageSize,
+      { field: 'publishedAt', direction: 'DESCENDING' },
+      offset
+    );
+    rows.push(...page.map((row) => ({ id: row.id, record: normalizeStoredRecall(row.id, row.data) })));
+    if (page.length < pageSize) break;
+  }
+  recallCache = { key: cacheKey, expiresAt: now + 60_000, rows };
+  return rows;
+}
+
+let recallCache: { key: string; expiresAt: number; rows: Array<{ id: string; record: RecallRecord }> } | null =
+  null;
+
+/** Drops the memo, so a repair or an ingest is visible on the next read. */
+export function invalidateRecallCache(): void {
+  recallCache = null;
+}
+
 export async function getRecallDocument(token: string, recallId: string): Promise<RecallRecord | null> {
   const doc = await getDocument(token, RECALLS, recallId);
   return doc ? normalizeStoredRecall(doc.id, doc.data) : null;
