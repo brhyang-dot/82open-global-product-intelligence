@@ -16,7 +16,7 @@ import type { UILanguage } from '../src/types';
 import { LANGUAGE_META, UI_LANGUAGES } from '../src/i18n/languages';
 import type { RecallRecord } from './ingest/types';
 import type { RecallCopy } from '../src/data/recallCopy';
-import { escapeHtml, languagesForPath, type PageMeta } from './seo';
+import { escapeHtml, isoDateTime, languagesForPath, type PageMeta } from './seo';
 import { RECALL_COPY } from '../src/data/recallCopy';
 import { SITE_NAME, SITE_ORIGIN, LICENCE_SCOPE } from '../src/data/siteConfig';
 import type { ProductRecallSummary } from './ingest/store';
@@ -236,8 +236,8 @@ export function recallPageMeta(
     headline: clip(text.title, 110),
     description: description,
     inLanguage: LANGUAGE_META[lang].htmlLang,
-    datePublished: record.publishedAt,
-    dateModified: record.publishedAt,
+    datePublished: isoDateTime(record.publishedAt),
+    dateModified: isoDateTime(record.publishedAt),
     articleSection: lang === 'ko' ? '제품 리콜' : 'Product recall',
     url: canonical,
     mainEntityOfPage: canonical,

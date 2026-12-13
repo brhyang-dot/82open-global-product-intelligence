@@ -67,6 +67,17 @@ function clip(text: string, max: number): string {
   return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
 }
 
+/**
+ * schema.org dates are datetimes with a timezone; the catalogue records the day a
+ * dossier was verified as YYYY-MM-DD. Rich Results reported the bare date as
+ * "datetime value invalid / timezone missing", so a Korean midnight is attached.
+ * A value that already carries a time is returned unchanged.
+ */
+export function isoDateTime(value: string, offset = '+09:00'): string {
+  if (!value) return value;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00${offset}` : value;
+}
+
 export function isMod10ValidGtin(gtin: string): boolean {
   const digits = gtin.replace(/\D/g, '');
   if (![8, 12, 13, 14].includes(digits.length)) return false;
@@ -383,9 +394,11 @@ export function productPageMeta(
     image: absolute(origin, product.imageUrl) ? [absolute(origin, product.imageUrl)] : undefined,
     inLanguage: LANGUAGE_META[lang].htmlLang,
     isAccessibleForFree: true,
-    dateModified: product.lastVerifiedDate,
+    dateModified: isoDateTime(product.lastVerifiedDate),
     articleSection: CATEGORY_LABEL[product.category][lang],
-    keywords: [product.brand, product.manufacturer, product.modelNumber, CATEGORY_LABEL[product.category][lang]]
+    keywords: Array.from(
+      new Set([product.brand, product.manufacturer, product.modelNumber, CATEGORY_LABEL[product.category][lang]])
+    )
       .filter(Boolean)
       .join(', '),
     license: LICENCE_URL,
