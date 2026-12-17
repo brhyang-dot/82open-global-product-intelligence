@@ -463,6 +463,18 @@ async function startServer() {
     res.send(buildRobots(seoBaseUrl(_req)));
   });
 
+  // IndexNow key file. Bing and the other IndexNow engines fetch this address to
+  // prove the site's operator asked for the submission; the same key is live on
+  // gateway.82shops.com and sockopower.com, and every URL submitted from here
+  // carries it. Served by an explicit route (not only the static copy) so the
+  // content type and the byte-for-byte key string are guaranteed.
+  const INDEXNOW_KEY = (process.env.INDEXNOW_KEY || "c12cfb809ee44140a0da3bc5a912a1da").trim();
+  app.get(`/${INDEXNOW_KEY}.txt`, (_req, res) => {
+    res.header("Content-Type", "text/plain; charset=utf-8");
+    res.header("Cache-Control", "public, max-age=86400");
+    res.send(INDEXNOW_KEY);
+  });
+
   app.get("/sitemap.xml", async (req, res) => {
     const catalog = await resolveCatalog();
     // Recall pages are part of the crawl surface only when records exist, so a
