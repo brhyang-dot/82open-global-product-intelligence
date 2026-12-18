@@ -595,7 +595,7 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   check('car recall carries a model-name tag', carChips.some((c) => c.kind === 'model' && c.label.includes('BMW M3 Competition')));
   check('car recall carries its recall number', carChips.some((c) => c.kind === 'number' && c.label.includes('6575')));
   check('car recall carries the product group', carChips.some((c) => c.kind === 'group' && c.label === '자동차·모빌리티'));
-  check('car recall carries the fire hazard keyword', carChips.some((c) => c.kind === 'keyword' && c.label === '화재'));
+  check('car recall carries the fire hazard keyword once', carChips.filter((c) => c.label === '화재' && (c.kind === 'keyword' || c.kind === 'hazard')).length === 1, kinds(carChips).join('|'));
   check('a tag chip carries the query that lists its records', carChips.find((c) => c.kind === 'brand')?.query === '비엠더블유코리아');
 
   const nvChips = recallTagChips(nv, 'en');
