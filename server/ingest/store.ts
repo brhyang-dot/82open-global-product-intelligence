@@ -18,6 +18,7 @@ import {
   getDocument,
   patchDocument,
   queryCollection,
+  queryCollectionAfterDocument,
   REST_ROOT,
   serviceToken,
 } from './fsRest';
@@ -207,17 +208,22 @@ export async function listAllRecallDocuments(
     return recallCache.rows;
   }
   const rows: Array<{ id: string; record: RecallRecord }> = [];
-  for (let offset = 0; offset < max; offset += pageSize) {
-    const page = await queryCollection(
-      token,
-      RECALLS,
-      pageSize,
-      { field: 'publishedAt', direction: 'DESCENDING' },
-      offset
-    );
+  // Document-id cursor, then sort here: an offset over publishedAt skipped and
+  // repeated rows once a page boundary fell inside a day of tied dates.
+  let cursor: string | undefined;
+  while (rows.length < max) {
+    const page = await queryCollectionAfterDocument(token, RECALLS, pageSize, cursor);
     rows.push(...page.map((row) => ({ id: row.id, record: normalizeStoredRecall(row.id, row.data) })));
     if (page.length < pageSize) break;
+    const last = page[page.length - 1].name;
+    if (!last || last === cursor) break;
+    cursor = last;
   }
+  rows.sort(
+    (a, b) =>
+      (b.record.publishedAt || '').localeCompare(a.record.publishedAt || '') ||
+      a.id.localeCompare(b.id)
+  );
   recallCache = { key: cacheKey, expiresAt: now + 60_000, rows };
   return rows;
 }
