@@ -22,7 +22,7 @@ import { RECALL_COPY } from '../src/data/recallCopy';
 import { SITE_NAME, SITE_ORIGIN, LICENCE_SCOPE } from '../src/data/siteConfig';
 import { p1Copy } from '../src/data/portalP1Copy';
 import { recallGroupLabel, recallGroupOf } from '../src/data/recallGroups';
-import { labelIn } from '../src/data/recallLabels';
+import { hazardKey, hazardKeys, hazardLabel, labelIn } from '../src/data/recallLabels';
 import {
   recallKeywordIds,
   recallKeywordLabel,
@@ -86,7 +86,13 @@ export function filterRecallRecords(records: RecallRecord[], filter: RecallFilte
   }
   if (filter.risk) {
     const wanted = filter.risk.toLowerCase();
-    out = out.filter((record) => record.hazard.riskTypes.join(' ').toLowerCase().includes(wanted));
+    // Facet chips carry the canonical hazard bucket (injuries, burns, fire…);
+    // a hand-typed raw value such as "Injury" still matches the published word.
+    out = out.filter((record) =>
+      record.hazard.riskTypes.some(
+        (risk) => hazardKey(risk) === wanted || risk.toLowerCase().includes(wanted)
+      )
+    );
   }
   if (filter.category) {
     out = out.filter((record) => slugKey(record.product.categorySource || '') === slugKey(filter.category as string));
@@ -154,8 +160,9 @@ export function recallFacets(records: RecallRecord[]): RecallFacets {
   const groupCounts = new Map<string, number>();
   const keywordCounts = new Map<string, number>();
   for (const record of records) {
-    for (const risk of new Set(record.hazard.riskTypes)) {
-      riskCounts.set(risk, (riskCounts.get(risk) || 0) + 1);
+    // Canonical buckets: "Injury" and "Injuries" are one chip, not two.
+    for (const key of hazardKeys(record.hazard.riskTypes)) {
+      riskCounts.set(key, (riskCounts.get(key) || 0) + 1);
     }
     const group = recallGroupOf(record);
     groupCounts.set(group, (groupCounts.get(group) || 0) + 1);
@@ -166,7 +173,7 @@ export function recallFacets(records: RecallRecord[]): RecallFacets {
 
   return {
     sources: toItems(countBy(records, (r) => r.source), 10, label),
-    risks: toItems(riskCounts, 10),
+    risks: toItems(riskCounts, 10, (key) => hazardLabel(key).en),
     groups: toItems(groupCounts, 10, (key) => recallGroupLabel(key).en),
     keywords: toItems(keywordCounts, 12, (key) => recallKeywordLabel(key).en),
     countries: toItems(countBy(records, (r) => r.notifyingCountry || r.jurisdiction), 10),

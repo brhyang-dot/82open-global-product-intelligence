@@ -616,7 +616,7 @@ export default function RecallView({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={lang === 'ko' ? '모델명·바코드·브랜드로 검색' : 'Search model, barcode or brand'}
+            placeholder={lang === 'ko' ? '모델명·브랜드·화재 등 키워드로 검색' : 'Search model, brand or hazard keyword'}
             className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-blue-400"
           />
         </div>
@@ -755,7 +755,7 @@ export default function RecallView({
                   }}
                   className="text-[11px] px-2 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-slate-400 cursor-pointer"
                 >
-                  × {labelIn(hazardLabel(hazardKey(risk) || risk, risk), lang)}
+                  × {labelIn(hazardLabel(risk, risk), lang)}
                 </button>
               ) : null}
               {facets.risks
@@ -772,7 +772,7 @@ export default function RecallView({
                     }}
                     className="text-[11px] px-2 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:text-blue-800 cursor-pointer"
                   >
-                    {labelIn(hazardLabel(hazardKey(item.key) || item.key, item.key), lang)} ({item.count})
+                    {labelIn(hazardLabel(item.key, item.key), lang)} ({item.count})
                   </button>
                 ))}
             </div>
