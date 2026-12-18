@@ -147,6 +147,7 @@ export function extractLegalBasis(text: string | undefined): string[] {
     /\bISO\s?\d{3,5}(?::\d{4})?\b/g,
     /\bASTM\s?[A-Z]\d{1,4}\b/g,
     /\bKS\s?[A-Z]\s?\d{3,5}\b/g,
+    /\bFMVSS\s?(?:No\.?\s*)?\d{2,3}\b/g,
   ];
   for (const pattern of patterns) {
     for (const hit of text.match(pattern) || []) found.add(hit.replace(/\s+/g, ' ').trim());
@@ -162,6 +163,17 @@ export function extractLegalBasis(text: string | undefined): string[] {
     [/Machinery Regulation|Machinery Directive/, 'Machinery Directive 2006/42/EC'],
     [/\bCPSC\b|Consumer Product Safety Act/, 'US Consumer Product Safety Act'],
     [/Federal Hazardous Substances Act/, 'Federal Hazardous Substances Act'],
+    [/Toys \(Safety\) Regulations 2011/, 'UK Toys (Safety) Regulations 2011'],
+    [/General Product Safety Regulations 2005/, 'UK General Product Safety Regulations 2005'],
+    [/Electrical Equipment \(Safety\) Regulations 2016/, 'UK Electrical Equipment (Safety) Regulations 2016'],
+    [/Supply of Machinery \(Safety\) Regulations 2008/, 'UK Supply of Machinery (Safety) Regulations 2008'],
+    [/Personal Protective Equipment \(Enforcement\) Regulations 2018/, 'UK PPE (Enforcement) Regulations 2018'],
+    [/Cosmetic Products Enforcement Regulations 2013/, 'UK Cosmetic Products Enforcement Regulations 2013'],
+    [/자동차관리법/, '자동차관리법 (Korea Motor Vehicle Management Act)'],
+    [/식품위생법/, '식품위생법 (Korea Food Sanitation Act)'],
+    [/화장품법/, '화장품법 (Korea Cosmetics Act)'],
+    [/약사법/, '약사법 (Korea Pharmaceutical Affairs Act)'],
+    [/어린이제품 안전 특별법/, '어린이제품 안전 특별법'],
   ];
   for (const [pattern, label] of named) {
     if (pattern.test(text)) found.add(label);
@@ -197,8 +209,12 @@ export function parseSafetyGateMeasures(raw: string | undefined): RecallMeasure[
 const SOURCE_PREFIX: Record<RecallSourceId, string> = {
   eu_safety_gate: 'sg',
   us_cpsc: 'cpsc',
-  openfda: 'fda',
+  us_nhtsa: 'nhtsa',
+  ca_recalls: 'ca',
+  uk_opss: 'uk',
   kr_safetykorea: 'sk',
+  kr_car: 'car',
+  openfda: 'fda',
 };
 
 /** Stable document id: `{prefix}-{sourceRecordId slug}` (e.g. `sg-SR-03022-26`). */
@@ -266,23 +282,26 @@ export function riskTypesFromText(text: string | undefined): string[] {
   if (!text) return [];
   const lower = text.toLowerCase();
   const lexicon: Array<[string, string[]]> = [
-    ['Fire', ['fire', 'catch fire', 'flame']],
-    ['Burn', ['burn', 'burning']],
-    ['Overheating', ['overheat', 'overheating']],
-    ['Battery hazard', ['battery', 'lithium']],
-    ['Electric shock', ['electric shock', 'electrocution', 'live part']],
-    ['Choking', ['chok', 'small parts', 'swallow']],
-    ['Suffocation', ['suffocat']],
-    ['Strangulation', ['strangul', 'strangle']],
-    ['Entrapment', ['entrap', 'trapped']],
-    ['Laceration', ['laceration', 'cut hazard', 'sharp edge']],
-    ['Injury', ['injur']],
-    ['Fall', ['fall from', 'tip over', 'collapse']],
-    ['Chemical hazard', ['chemical', 'phthalate', 'lead', 'cadmium', 'toxic', 'asbestos']],
+    ['Fire', ['fire', 'catch fire', 'flame', 'flammab', '화재', '발화', '인화']],
+    ['Burn', ['burn', 'burning', 'scald', '화상']],
+    ['Overheating', ['overheat', 'overheating', '과열']],
+    ['Battery hazard', ['battery', 'lithium', '배터리', '리튬']],
+    ['Electric shock', ['electric shock', 'electrocution', 'live part', '감전', '누전']],
+    ['Choking', ['chok', 'small parts', 'swallow', '삼킴']],
+    ['Suffocation', ['suffocat', 'asphyxiat', '질식']],
+    ['Strangulation', ['strangul', 'strangle', '목졸림', '목맴']],
+    ['Entrapment', ['entrap', 'trapped', '끼임']],
+    ['Laceration', ['laceration', 'cut hazard', 'sharp edge', '열상', '절상', '베임']],
+    ['Injury', ['injur', 'crash', '부상', '상해', '충돌']],
+    ['Fall', ['fall from', 'tip over', 'collapse', 'fall hazard', '낙상', '전복', '추락']],
+    ['Chemical hazard', ['chemical', 'phthalate', 'lead poisoning', 'lead content', 'lead exposure', 'lead paint', 'lead dust', 'cadmium', 'toxic', 'asbestos', '화학', '중금속', '카드뮴']],
     ['Burns from hot surface', ['hot surface']],
-    ['Drowning', ['drown']],
-  ];
-  const out: string[] = [];
+    ['Drowning', ['drown', '익사']],
+    ['Allergen', ['undeclared', 'allergen', '알레르기', '미표기']],
+    ['Foreign object', ['foreign object', 'foreign material', 'metal fragment', '이물']],
+    ['Microbiological', ['listeria', 'salmonella', 'e. coli', 'botulism', 'clostridium', '리스테리아', '살모넬라']],
+    ['Explosion', ['explod', '폭발']],
+  ];  const out: string[] = [];
   for (const [label, needles] of lexicon) {
     if (needles.some((needle) => lower.includes(needle))) out.push(label);
   }

@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import type { AppView, UILanguage } from '../types';
 import { RECALL_COPY, RECALL_SOURCE_LABEL } from '../data/recallCopy';
+import { labelIn, RECALL_SOURCE_ORDER, sourceLabel } from '../data/recallLabels';
+import { recallGroupLabel, recallGroupOf } from '../data/recallGroups';
 import { recallKey } from '../router';
 import RecallSectionNav from './RecallSectionNav';
 
@@ -69,7 +71,7 @@ interface RecallViewProps {
   onBack: () => void;
 }
 
-const SOURCES = ['eu_safety_gate', 'us_cpsc', 'openfda', 'kr_safetykorea'];
+const SOURCES = RECALL_SOURCE_ORDER;
 
 /** Records per page, matching the server's RECALL_PAGE_SIZE. */
 const PAGE_SIZE = 50;
@@ -78,17 +80,19 @@ interface PageParams {
   q: string;
   source: string;
   risk: string;
+  group: string;
   page: number;
 }
 
 function readPageParams(): PageParams {
-  if (typeof window === 'undefined') return { q: '', source: '', risk: '', page: 1 };
+  if (typeof window === 'undefined') return { q: '', source: '', risk: '', group: '', page: 1 };
   const params = new URLSearchParams(window.location.search);
   const page = Number(params.get('page'));
   return {
     q: params.get('q') || '',
     source: params.get('source') || '',
     risk: params.get('risk') || '',
+    group: params.get('group') || '',
     page: Number.isFinite(page) && page > 0 ? Math.floor(page) : 1,
   };
 }
@@ -103,8 +107,21 @@ function writePageParams(next: PageParams): void {
   put('q', next.q);
   put('source', next.source);
   put('risk', next.risk);
+  put('group', next.group);
   put('page', next.page > 1 ? String(next.page) : '');
   window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+}
+
+interface FacetItem {
+  key: string;
+  label: string;
+  count: number;
+}
+
+interface RecallFacetsState {
+  sources: FacetItem[];
+  risks: FacetItem[];
+  groups: FacetItem[];
 }
 
 function localized(record: RecallRecordView, lang: UILanguage): { title: string; summary: string; translated: boolean } {
@@ -181,10 +198,11 @@ export default function RecallView({
   const [activeQuery, setActiveQuery] = useState(() => readPageParams().q);
   const [source, setSource] = useState(() => readPageParams().source);
   const [risk, setRisk] = useState(() => readPageParams().risk);
+  const [group, setGroup] = useState(() => readPageParams().group);
   const [page, setPage] = useState(() => readPageParams().page);
   const [total, setTotal] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
-  const [facets, setFacets] = useState<{ sources: Array<{ key: string; label: string; count: number }>; risks: Array<{ key: string; label: string; count: number }> } | null>(null);
+  const [facets, setFacets] = useState<RecallFacetsState | null>(null);
   const [related, setRelated] = useState<RecallRecordView[]>([]);
 
   // Back/Forward keeps the page, filter and query in step with the address bar.
@@ -195,6 +213,7 @@ export default function RecallView({
       setQuery(next.q);
       setSource(next.source);
       setRisk(next.risk);
+      setGroup(next.group);
       setPage(next.page);
     };
     window.addEventListener('popstate', onPop);
@@ -206,6 +225,7 @@ export default function RecallView({
       q: next.q ?? activeQuery,
       source: next.source ?? source,
       risk: next.risk ?? risk,
+      group: next.group ?? group,
       page: next.page ?? 1,
     };
     writePageParams(merged);
@@ -221,6 +241,7 @@ export default function RecallView({
     setQuery(next.q);
     setSource(next.source);
     setRisk(next.risk);
+    setGroup(next.group);
   }, [recallId]);
 
   // Index / hub list
@@ -236,6 +257,7 @@ export default function RecallView({
     if (activeQuery) params.set('q', activeQuery);
     if (source) params.set('source', source);
     if (risk) params.set('risk', risk);
+    if (group) params.set('group', group);
     if (hub) params.set(hub.kind, hub.key);
     fetch(`/api/recalls?${params.toString()}`, { signal: controller.signal })
       .then(async (res) => {
@@ -244,7 +266,7 @@ export default function RecallView({
           recalls: RecallRecordView[];
           total?: number;
           grandTotal?: number;
-          facets?: { sources: Array<{ key: string; label: string; count: number }>; risks: Array<{ key: string; label: string; count: number }> };
+          facets?: Partial<RecallFacetsState>;
         };
       })
       .then((body) => {
@@ -253,14 +275,18 @@ export default function RecallView({
         setGrandTotal(
           typeof body.grandTotal === 'number' ? body.grandTotal : (body.recalls || []).length
         );
-        setFacets(body.facets ? { sources: body.facets.sources || [], risks: body.facets.risks || [] } : null);
+        setFacets(
+          body.facets
+            ? { sources: body.facets.sources || [], risks: body.facets.risks || [], groups: body.facets.groups || [] }
+            : null
+        );
       })
       .catch((err: Error) => {
         if (err.name !== 'AbortError') setError(err.message);
       })
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, [recallId, hub, activeQuery, source, risk, page]);
+  }, [recallId, hub, activeQuery, source, risk, group, page]);
 
   // One record
   useEffect(() => {
@@ -327,6 +353,7 @@ export default function RecallView({
       [copy.barcodeLabel, detail.product.barcode],
       [copy.batchLabel, detail.product.batch],
       [copy.categoryLabel, detail.product.categorySource],
+      [copy.groupLabel, labelIn(recallGroupLabel(recallGroupOf(detail)), lang)],
     ];
 
     return (
@@ -550,7 +577,7 @@ export default function RecallView({
           <option value="">{lang === 'ko' ? '전체 출처' : 'All sources'}</option>
           {SOURCES.map((id) => (
             <option key={id} value={id}>
-              {RECALL_SOURCE_LABEL[id] || id}
+              {labelIn(sourceLabel(id), lang)}
             </option>
           ))}
         </select>
@@ -564,41 +591,103 @@ export default function RecallView({
 
       {/* Facet chips: the same parameters the server renders as links, so a
           filtered view is addressable and a crawler can walk it too. */}
-      {facets && (facets.risks.length > 1 || facets.sources.length > 1) ? (
-        <div className="space-y-1.5">
+      {facets ? (
+        <div className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{copy.filterTitle}</p>
-          <div className="flex flex-wrap gap-1.5">
-            {risk ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setRisk('');
-                  setPage(1);
-                  updateParams({ risk: '', page: 1 });
-                }}
-                className="text-[11px] px-2 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-slate-400 cursor-pointer"
-              >
-                × {risk}
-              </button>
-            ) : null}
-            {facets.risks
-              .filter((item) => item.key !== risk)
-              .slice(0, 6)
-              .map((item) => (
+          {facets.groups.length > 1 ? (
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={copy.groupLabel}>
+              {facets.groups
+                .filter((item) => item.count > 0)
+                .map((item) => {
+                  const active = group === item.key;
+                  const label = labelIn(recallGroupLabel(item.key), lang);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        const next = active ? '' : item.key;
+                        setGroup(next);
+                        setPage(1);
+                        updateParams({ group: next, page: 1 });
+                      }}
+                      className={`text-[11px] px-2 py-1 rounded-full border cursor-pointer ${
+                        active
+                          ? 'border-blue-700 bg-blue-700 text-white font-semibold'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-800'
+                      }`}
+                    >
+                      {label} ({item.count})
+                    </button>
+                  );
+                })}
+            </div>
+          ) : null}
+          {facets.sources.length > 1 || facets.risks.length > 1 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {source ? (
                 <button
-                  key={item.key}
                   type="button"
                   onClick={() => {
-                    setRisk(item.key);
+                    setSource('');
                     setPage(1);
-                    updateParams({ risk: item.key, page: 1 });
+                    updateParams({ source: '', page: 1 });
                   }}
-                  className="text-[11px] px-2 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:text-blue-800 cursor-pointer"
+                  className="text-[11px] px-2 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-slate-400 cursor-pointer"
                 >
-                  {item.label} ({item.count})
+                  × {labelIn(sourceLabel(source), lang)}
                 </button>
-              ))}
-          </div>
+              ) : null}
+              {facets.sources
+                .filter((item) => item.key !== source)
+                .slice(0, 8)
+                .map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setSource(item.key);
+                      setPage(1);
+                      updateParams({ source: item.key, page: 1 });
+                    }}
+                    className="text-[11px] px-2 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:text-blue-800 cursor-pointer"
+                  >
+                    {labelIn(sourceLabel(item.key), lang)} ({item.count})
+                  </button>
+                ))}
+              {risk ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRisk('');
+                    setPage(1);
+                    updateParams({ risk: '', page: 1 });
+                  }}
+                  className="text-[11px] px-2 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-slate-400 cursor-pointer"
+                >
+                  × {risk}
+                </button>
+              ) : null}
+              {facets.risks
+                .filter((item) => item.key !== risk)
+                .slice(0, 6)
+                .map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setRisk(item.key);
+                      setPage(1);
+                      updateParams({ risk: item.key, page: 1 });
+                    }}
+                    className="text-[11px] px-2 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:text-blue-800 cursor-pointer"
+                  >
+                    {item.label} ({item.count})
+                  </button>
+                ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 

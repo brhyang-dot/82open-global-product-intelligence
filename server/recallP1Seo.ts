@@ -111,6 +111,7 @@ function datasetJsonLd(stats: RecallStats, lang: UILanguage, origin: string, can
     dateModified: stats.generatedAt,
     variableMeasured: [
       'Number of recall notices by publishing authority',
+      'Number of notices by product group',
       'Number of notices by hazard type',
       'Number of notices by notifying country',
       'Number of notices by country of origin',
@@ -155,7 +156,7 @@ export function statsPageMeta(stats: RecallStats, lang: UILanguage, origin: stri
             labelIn(row.label, lang),
             row.count,
             Math.max(...stats.sources.map((item) => item.count), 1),
-            row.key === 'openfda' ? undefined : `${origin}${pathIn(lang, `/recall?source=${row.key}`)}`
+            `${origin}${pathIn(lang, `/recall?source=${row.key}`)}`
           )
         )
         .join('')}</table>`

@@ -16,8 +16,6 @@ import type { RecallRecord } from './ingest/types';
 import {
   RECALL_SOURCE_META,
   RECALL_SOURCE_ORDER,
-  categoryKey,
-  categoryLabel,
   countryLabel,
   hazardKeys,
   hazardLabel,
@@ -28,6 +26,7 @@ import {
   sourceLabel,
   type Label,
 } from '../src/data/recallLabels';
+import { RECALL_GROUP_META, RECALL_GROUP_ORDER, recallGroupOf, type RecallGroupId } from '../src/data/recallGroups';
 
 export interface StatRow {
   key: string;
@@ -125,7 +124,7 @@ function monthSeries(counts: Map<string, number>, end: string, count: number): T
 export function computeRecallStats(records: RecallRecord[]): RecallStats {
   const sourceCounts = new Map<string, number>();
   const hazardCounts = new Map<string, { count: number; published: string }>();
-  const categoryCounts = new Map<string, { count: number; published: string }>();
+  const groupCounts = new Map<RecallGroupId, number>();
   const recallTypeCounts = new Map<string, number>();
   const countryCounts = new Map<string, { count: number; published: string }>();
   const originCounts = new Map<string, { count: number; published: string }>();
@@ -156,14 +155,10 @@ export function computeRecallStats(records: RecallRecord[]): RecallStats {
     const rawCategory = record.product.categorySource;
     if (rawCategory && isRecallTypeValue(rawCategory)) {
       recallTypeCounts.set(rawCategory, (recallTypeCounts.get(rawCategory) || 0) + 1);
-    } else if (rawCategory) {
-      const key = categoryKey(rawCategory);
-      if (key) {
-        const row = categoryCounts.get(key) || { count: 0, published: rawCategory };
-        row.count += 1;
-        categoryCounts.set(key, row);
-      }
     }
+
+    const group = recallGroupOf(record);
+    groupCounts.set(group, (groupCounts.get(group) || 0) + 1);
 
     const countryKeyValue = notifyingCountryKey(record.notifyingCountry || record.jurisdiction);
     if (countryKeyValue) {
@@ -225,14 +220,18 @@ export function computeRecallStats(records: RecallRecord[]): RecallStats {
     10
   );
 
-  const categories: StatRow[] = top(
-    Array.from(categoryCounts.entries()).map(([key, row]) => ({
-      key,
-      label: categoryLabel(key, row.published),
-      count: row.count,
-    })),
-    10
-  );
+  // The public chart is the cross-source product group (see recallGroups.ts):
+  // eight authorities publish eight different classifications, and counting
+  // those raw strings side by side splits one topic into dozens of rows.
+  const categories: StatRow[] = RECALL_GROUP_ORDER.map((id) => ({
+    key: id,
+    label: RECALL_GROUP_META[id],
+    count: groupCounts.get(id) || 0,
+    href: `/recall?group=${id}`,
+  }))
+    .filter((row) => row.count > 0)
+    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+
 
   const recallTypes: StatRow[] = Array.from(recallTypeCounts.entries())
     .sort((a, b) => b[1] - a[1])

@@ -611,6 +611,7 @@ async function startServer() {
         recallList: "/api/recalls",
         recall: "/api/recalls/{recallId}",
         recallPages: "/recall · /recall/{recallId} · /recall/brand/{brand} · /recall/model/{model}",
+        recallFilters: "q, source, group, risk, category, country, year, brand, model, gtin",
         sitemap: "/sitemap.xml",
       },
       generatedAt: new Date().toISOString(),
@@ -695,6 +696,7 @@ async function startServer() {
       model: String(req.query.model || ""),
       risk: String(req.query.risk || ""),
       category: String(req.query.category || ""),
+      group: String(req.query.group || ""),
       country: String(req.query.country || ""),
       year: String(req.query.year || ""),
       productId: String(req.query.productId || ""),
@@ -876,13 +878,23 @@ async function startServer() {
       fda: "openfda",
       safetykorea: "kr_safetykorea",
       kr_safetykorea: "kr_safetykorea",
+      nhtsa: "us_nhtsa",
+      us_nhtsa: "us_nhtsa",
+      canada: "ca_recalls",
+      ca_recalls: "ca_recalls",
+      opss: "uk_opss",
+      uk: "uk_opss",
+      uk_opss: "uk_opss",
+      car: "kr_car",
+      cargo: "kr_car",
+      kr_car: "kr_car",
     };
     const sourceRaw = String(req.query.source || req.body?.source || "all").trim().toLowerCase();
     const source: RecallSourceId | "all" = sourceRaw === "all" ? "all" : ALIASES[sourceRaw];
     if (!source) {
       res.status(400).json({
         error: "INVALID_SOURCE",
-        message: `source must be one of: all, ${RECALL_SOURCES.join(", ")} (aliases: cpsc, eu, fda, safetykorea)`,
+        message: `source must be one of: all, ${RECALL_SOURCES.join(", ")} (aliases: cpsc, eu, fda, safetykorea, nhtsa, canada, opss, car)`,
       });
       return;
     }
@@ -1875,6 +1887,7 @@ Strict OSINT Rules:
         source: String(req.query.source || ""),
         risk: String(req.query.risk || ""),
         category: String(req.query.category || ""),
+        group: String(req.query.group || ""),
         country: String(req.query.country || ""),
         year: String(req.query.year || ""),
       };

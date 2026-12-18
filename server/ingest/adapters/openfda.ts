@@ -5,6 +5,12 @@
  * therefore makes exactly two calls (one per dataset, 100 records each, newest
  * first) and filters the window locally instead of paging through decades.
  *
+ * Endpoint note (2026-12-18): the old host `api.open.fda.gov` no longer
+ * resolves (NXDOMAIN), which is why the 2026-12-11..17 runs stored 0 openFDA
+ * records while both calls were failing. The live host is `api.fda.gov` — the
+ * same API, same datasets, same sort parameters — and it answers recent
+ * records again (device recalls posted 2026-12-11, food reports 2026-12-09).
+ *
  * These records rarely match an industrial dossier; they are here because the
  * food and device recall text is what newsvow and sockopower quote, and because
  * the product code + K-number give a second identifier axis for a device.
@@ -22,8 +28,8 @@ import {
 } from '../normalize';
 import { fetchJson } from '../http';
 
-const DEVICE_URL = 'https://api.open.fda.gov/device/recall.json';
-const FOOD_URL = 'https://api.open.fda.gov/food/enforcement.json';
+const DEVICE_URL = 'https://api.fda.gov/device/recall.json';
+const FOOD_URL = 'https://api.fda.gov/food/enforcement.json';
 
 interface DeviceRecall {
   cfres_id?: string;

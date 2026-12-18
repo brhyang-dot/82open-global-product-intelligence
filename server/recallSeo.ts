@@ -21,6 +21,8 @@ import { modelTokens } from './ingest/normalize';
 import { RECALL_COPY } from '../src/data/recallCopy';
 import { SITE_NAME, SITE_ORIGIN, LICENCE_SCOPE } from '../src/data/siteConfig';
 import { p1Copy } from '../src/data/portalP1Copy';
+import { recallGroupLabel, recallGroupOf } from '../src/data/recallGroups';
+import { labelIn } from '../src/data/recallLabels';
 import type { ProductRecallSummary } from './ingest/store';
 
 const LANGUAGE_LABEL: Record<UILanguage, string> = {
@@ -46,6 +48,8 @@ export interface RecallFilter {
   model?: string;
   risk?: string;
   category?: string;
+  /** One of the eight cross-source product groups (see recallGroups.ts). */
+  group?: string;
   country?: string;
   productId?: string;
   year?: string;
@@ -56,6 +60,7 @@ export function filterRecallRecords(records: RecallRecord[], filter: RecallFilte
   let out = records;
   const q = (filter.q || '').trim().toLowerCase();
   if (filter.source) out = out.filter((record) => record.source === filter.source);
+  if (filter.group) out = out.filter((record) => recallGroupOf(record) === filter.group);
   if (filter.brand) out = out.filter((record) => slugKey(record.product.brand || '') === slugKey(filter.brand as string));
   if (filter.model) {
     const wanted = filter.model.trim().toUpperCase();
@@ -119,7 +124,8 @@ export interface RecallFacetItem {
 export interface RecallFacets {
   sources: RecallFacetItem[];
   risks: RecallFacetItem[];
-  categories: RecallFacetItem[];
+  /** Cross-source product groups, in English — callers localise by key. */
+  groups: RecallFacetItem[];
   countries: RecallFacetItem[];
   years: RecallFacetItem[];
   brands: RecallFacetItem[];
@@ -145,16 +151,19 @@ export function recallFacets(records: RecallRecord[]): RecallFacets {
       .map(([key, count]) => ({ key, label: labeler ? labeler(key) : key, count }));
 
   const riskCounts = new Map<string, number>();
+  const groupCounts = new Map<string, number>();
   for (const record of records) {
     for (const risk of new Set(record.hazard.riskTypes)) {
       riskCounts.set(risk, (riskCounts.get(risk) || 0) + 1);
     }
+    const group = recallGroupOf(record);
+    groupCounts.set(group, (groupCounts.get(group) || 0) + 1);
   }
 
   return {
     sources: toItems(countBy(records, (r) => r.source), 10, label),
     risks: toItems(riskCounts, 10),
-    categories: toItems(countBy(records, (r) => (r.product.categorySource ? slugKey(r.product.categorySource) : undefined)), 10),
+    groups: toItems(groupCounts, 10, (key) => recallGroupLabel(key).en),
     countries: toItems(countBy(records, (r) => r.notifyingCountry || r.jurisdiction), 10),
     years: toItems(countBy(records, (r) => r.publishedAt.slice(0, 4)), 10),
     brands: toItems(countBy(records, (r) => r.product.brand), 10),
@@ -225,8 +234,12 @@ function conclusion(record: RecallRecord, copy: RecallCopy): string {
 const SOURCE_LABEL: Record<RecallRecord['source'], string> = {
   eu_safety_gate: 'EU Safety Gate',
   us_cpsc: 'US CPSC',
+  us_nhtsa: 'US NHTSA',
+  ca_recalls: 'Health Canada',
+  uk_opss: 'UK OPSS',
   openfda: 'openFDA',
   kr_safetykorea: '제품안전정보센터 (safetykorea.kr)',
+  kr_car: '국토교통부 자동차리콜센터 (car.go.kr)',
 };
 
 function detailNoscript(record: RecallRecord, lang: UILanguage, origin: string): string {
@@ -498,13 +511,19 @@ export function recallIndexMeta(
 
   // Facet links: same page, one query parameter. A facet with 0 matches is not
   // printed, so a crawler never follows a link into an empty list.
+  const activeFacet = facet as Record<string, string | undefined>;
   const facetLinks = options.facets
     ? [
+        ...options.facets.groups.map((item) => ({
+          param: 'group',
+          ...item,
+          label: labelIn(recallGroupLabel(item.key), lang),
+        })),
         ...options.facets.sources.map((item) => ({ param: 'source', ...item })),
         ...options.facets.risks.map((item) => ({ param: 'risk', ...item })),
       ]
-        .filter((item) => item.count > 0 && item.key !== facet.source && item.key !== facet.risk)
-        .slice(0, 12)
+        .filter((item) => item.count > 0 && item.key !== activeFacet[item.param])
+        .slice(0, 16)
         .map(
           (item) =>
             `<li><a href="${escapeHtml(

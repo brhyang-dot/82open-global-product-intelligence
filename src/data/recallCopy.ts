@@ -22,6 +22,7 @@ export interface RecallCopy {
   barcodeLabel: string;
   batchLabel: string;
   categoryLabel: string;
+  groupLabel: string;
   hazardTitle: string;
   measuresTitle: string;
   consumerTitle: string;
@@ -62,7 +63,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     eyebrow: '세계 제품 리콜·안전공표 · 공식 원문 연결',
     indexTitle: '세계 제품 리콜 정보 — EU·미국·한국 공표 원문',
     indexDescription:
-      'EU Safety Gate·미국 CPSC·openFDA·한국 제품안전정보센터가 공표한 제품 리콜을 한곳에 모아 모델명·바코드·위해 내용·조치·원문 링크로 정리했습니다. 회원가입·광고 없이 무료 열람.',
+      'EU Safety Gate·미국 CPSC·미국 NHTSA(자동차·타이어·카시트)·캐나다 보건부·영국 OPSS·한국 제품안전정보센터·국토교통부 자동차리콜센터·openFDA가 공표한 리콜을 자동차·가전·생활·어린이·식품·의약·산업 등 8개 제품군으로 정리했습니다. 모델명·바코드·위해 내용·조치·원문 링크를 회원가입·광고 없이 무료 열람.',
     empty: '이 조건에 해당하는 리콜이 아직 없습니다.',
     conclusionMatched: '이 제품은 리콜 대상입니다 — 도감에 같은 식별자로 등록된 제품이 있습니다.',
     conclusionProbable: '같은 모델번호가 확인되었습니다 — 구매처·배치번호를 함께 확인하세요.',
@@ -73,6 +74,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     barcodeLabel: '바코드(GTIN)',
     batchLabel: '배치·생산번호',
     categoryLabel: '공표 분류',
+    groupLabel: '제품군',
     hazardTitle: '무엇이 위험한가',
     measuresTitle: '제조사·당국이 취한 조치',
     consumerTitle: '소비자가 할 일',
@@ -89,7 +91,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       '제조사 또는 판매처가 공지한 조치(회수·교환·환불·수리)를 따르세요. 이 사이트는 원문에 적힌 조치만 정리하며, 임의로 안전하다고 판단하지 않습니다.',
     faqQ3: '이 페이지의 정보 출처는 어디인가요?',
     faqA3:
-      '각 리콜은 공표 기관의 원문을 그대로 링크합니다(EU Safety Gate, 미국 CPSC, openFDA, 한국 제품안전정보센터). 요약·번역은 82OPEN가 작성한 것이며 원문과 다를 수 있습니다.',
+      '각 리콜은 공표 기관의 원문을 그대로 링크합니다(EU Safety Gate, 미국 CPSC, 미국 NHTSA, 캐나다 보건부, 영국 OPSS, 한국 제품안전정보센터, 국토교통부 자동차리콜센터, openFDA). 요약·번역은 82OPEN이 작성한 것이며 원문과 다를 수 있습니다.',
     relatedTitle: '같은 브랜드·모델의 다른 리콜',
     brandHubTitle: '브랜드별 리콜',
     brandHubDesc: '이 브랜드의 공표된 리콜을 모았습니다.',
@@ -103,7 +105,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: '확인 필요 — 모델번호만 일치',
     onProductMore: '리콜 원문 보기',
     dossierLink: '제품 도감',
-    filterTitle: '위해 유형·공표 출처로 좁히기',
+    filterTitle: '제품군·출처·위해 유형으로 좁히기',
     pageLabel: '페이지',
     totalLabel: '전체',
     previousLabel: '이전',
@@ -113,7 +115,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     eyebrow: 'Global product recalls & safety notices · official sources',
     indexTitle: 'Global product recalls — official EU, US and Korean notices',
     indexDescription:
-      'Recalls published by the EU Safety Gate, US CPSC, openFDA and the Korea Product Safety Information Centre, organised by model number, barcode, hazard, remedy and original source link. Free, no account, no ads.',
+      'Recalls published by the EU Safety Gate, US CPSC, US NHTSA (vehicles, tires, car seats), Health Canada, UK OPSS, the Korea Product Safety Information Centre, Korea’s auto recall centre and openFDA, grouped into 8 product groups — automotive, appliances, home, children, food and drugs, industrial and more — with model number, barcode, hazard, remedy and original source link. Free, no account, no ads.',
     empty: 'No recall matches these filters yet.',
     conclusionMatched: 'This product is part of a recall — a dossier with the same identifier exists.',
     conclusionProbable: 'The model number matches — check your purchase date and batch number as well.',
@@ -124,6 +126,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     barcodeLabel: 'Barcode (GTIN)',
     batchLabel: 'Batch / production number',
     categoryLabel: 'Published category',
+    groupLabel: 'Product group',
     hazardTitle: 'What the hazard is',
     measuresTitle: 'Measures taken by the company or authority',
     consumerTitle: 'What consumers should do',
@@ -140,7 +143,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       'Follow the remedy the manufacturer or seller announced (return, replacement, refund or repair). This site restates the published remedy only and never decides on its own that a product is safe.',
     faqQ3: 'Where does this information come from?',
     faqA3:
-      'Every recall links to the publishing authority (EU Safety Gate, US CPSC, openFDA, Korea Product Safety Information Centre). Summaries and translations are written by 82OPEN and may differ from the original.',
+      'Every recall links to the publishing authority (EU Safety Gate, US CPSC, US NHTSA, Health Canada, UK OPSS, Korea Product Safety Information Centre, Korea auto recall centre, openFDA). Summaries and translations are written by 82OPEN and may differ from the original.',
     relatedTitle: 'Other recalls for this brand or model',
     brandHubTitle: 'Recalls by brand',
     brandHubDesc: 'Published recalls for this brand.',
@@ -154,7 +157,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: 'Verify — model number only',
     onProductMore: 'Read the official notice',
     dossierLink: 'Product dossier',
-    filterTitle: 'Narrow by hazard or publishing authority',
+    filterTitle: 'Narrow by product group, authority or hazard',
     pageLabel: 'Page',
     totalLabel: 'Total',
     previousLabel: 'Previous',
@@ -164,7 +167,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     eyebrow: '世界の製品リコール・安全情報 · 公式原文リンク',
     indexTitle: '世界の製品リコール情報 — EU・米国・韓国の公式発表',
     indexDescription:
-      'EU Safety Gate、米国 CPSC、openFDA、韓国製品安全情報センターが公表したリコールを、型番・バーコード・危険内容・措置・原文リンクで整理しています。登録不要・広告なしで無料閲覧。',
+      'EU Safety Gate、米国 CPSC、米国 NHTSA（自動車・タイヤ・チャイルドシート）、カナダ保健省、英国 OPSS、韓国製品安全情報センター、韓国国土交通部自動車リコールセンター、openFDA が公表したリコールを、自動車・家電・生活・子ども・食品・医薬など8つの製品グループに整理しています。登録不要・広告なしで無料閲覧。',
     empty: 'この条件に該当するリコールはまだありません。',
     conclusionMatched: 'この製品はリコール対象です — 同じ識別子のドシエが登録されています。',
     conclusionProbable: '型番が一致しました — 購入時期とロット番号も併せて確認してください。',
@@ -175,6 +178,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     barcodeLabel: 'バーコード(GTIN)',
     batchLabel: 'ロット・製造番号',
     categoryLabel: '公表区分',
+    groupLabel: '製品グループ',
     hazardTitle: '危険の内容',
     measuresTitle: '事業者・当局が取った措置',
     consumerTitle: '消費者がすべきこと',
@@ -191,7 +195,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       'メーカーまたは販売店が告知した措置（回収・交換・返金・修理）に従ってください。本サイトは原文の措置を整理するのみで、独自に安全と判断することはありません。',
     faqQ3: 'この情報の出典はどこですか？',
     faqA3:
-      '各リコールは公表機関の原文にリンクしています（EU Safety Gate、米国 CPSC、openFDA、韓国製品安全情報センター）。要約・翻訳は 82OPEN が作成したもので、原文と異なる場合があります。',
+      '各リコールは公表機関の原文にリンクしています（EU Safety Gate、米国 CPSC、米国 NHTSA、カナダ保健省、英国 OPSS、韓国製品安全情報センター、韓国自動車リコールセンター、openFDA）。要約・翻訳は 82OPEN が作成したもので、原文と異なる場合があります。',
     relatedTitle: '同じブランド・型番の他のリコール',
     brandHubTitle: 'ブランド別リコール',
     brandHubDesc: 'このブランドの公表リコールです。',
@@ -205,7 +209,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: '要確認 — 型番のみ一致',
     onProductMore: '公式発表を読む',
     dossierLink: '製品ドシエ',
-    filterTitle: '危険の種類・発表機関で絞り込む',
+    filterTitle: '製品グループ・発表機関・危険の種類で絞り込む',
     pageLabel: 'ページ',
     totalLabel: '合計',
     previousLabel: '前へ',
@@ -215,7 +219,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     eyebrow: '全球产品召回与安全公告 · 官方原文链接',
     indexTitle: '全球产品召回信息 — 欧盟、美国、韩国官方公告',
     indexDescription:
-      '汇总欧盟 Safety Gate、美国 CPSC、openFDA 与韩国产品安全信息中心公布的召回，按型号、条码、危害、处理措施与原文链接整理。无需注册、无广告，免费查阅。',
+      '汇总欧盟 Safety Gate、美国 CPSC、美国 NHTSA（汽车、轮胎、儿童座椅）、加拿大卫生部、英国 OPSS、韩国产品安全信息中心、韩国国土交通部汽车召回中心与 openFDA 公布的召回，按汽车、家电、生活、儿童、食品、医药等 8 个产品类别整理，附型号、条码、危害、处理措施与原文链接。无需注册、无广告，免费查阅。',
     empty: '暂时没有符合该条件的召回。',
     conclusionMatched: '该产品属于召回范围 — 档案库中已有相同标识的产品。',
     conclusionProbable: '型号一致 — 请同时核对购买时间与批次号。',
@@ -226,6 +230,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     barcodeLabel: '条码 (GTIN)',
     batchLabel: '批次 / 生产编号',
     categoryLabel: '公告分类',
+    groupLabel: '产品类别',
     hazardTitle: '危害内容',
     measuresTitle: '企业或主管部门采取的措施',
     consumerTitle: '消费者应如何处理',
@@ -242,7 +247,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       '请遵循制造商或销售商公告的措施（退货、更换、退款或维修）。本站只整理原文中的措施，不会自行判断产品是否安全。',
     faqQ3: '这些信息来自哪里？',
     faqA3:
-      '每条召回都链接到公布机构的原文（欧盟 Safety Gate、美国 CPSC、openFDA、韩国产品安全信息中心）。摘要与翻译由 82OPEN 撰写，可能与原文不同。',
+      '每条召回都链接到公布机构的原文（欧盟 Safety Gate、美国 CPSC、美国 NHTSA、加拿大卫生部、英国 OPSS、韩国产品安全信息中心、韩国汽车召回中心、openFDA）。摘要与翻译由 82OPEN 撰写，可能与原文不同。',
     relatedTitle: '同品牌、同型号的其他召回',
     brandHubTitle: '按品牌查看召回',
     brandHubDesc: '该品牌已公布的召回。',
@@ -256,7 +261,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: '需核对 — 仅型号一致',
     onProductMore: '阅读官方公告',
     dossierLink: '产品档案',
-    filterTitle: '按危害类型或发布机构筛选',
+    filterTitle: '按产品类别、发布机构或危害类型筛选',
     pageLabel: '页',
     totalLabel: '合计',
     previousLabel: '上一页',
@@ -266,7 +271,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     eyebrow: 'Retiradas y avisos de seguridad · fuentes oficiales',
     indexTitle: 'Retiradas de productos en el mundo — avisos oficiales de la UE, EE. UU. y Corea',
     indexDescription:
-      'Retiradas publicadas por EU Safety Gate, la CPSC de EE. UU., openFDA y el Centro de Información de Seguridad de Productos de Corea, ordenadas por modelo, código de barras, riesgo, medidas y enlace a la fuente original. Gratis, sin cuenta y sin anuncios.',
+      'Retiradas publicadas por EU Safety Gate, la CPSC de EE. UU., la NHTSA (vehículos, neumáticos, sillas de coche), Health Canada, la OPSS del Reino Unido, el Centro de Información de Seguridad de Productos de Corea, el centro de retiradas de automóviles de Corea y openFDA, agrupadas en 8 grupos de producto (automoción, electrodomésticos, hogar, niños, alimentación y fármacos, industrial y más), con modelo, código de barras, riesgo, medidas y enlace a la fuente original. Gratis, sin cuenta y sin anuncios.',
     empty: 'Todavía no hay retiradas que coincidan con estos filtros.',
     conclusionMatched: 'Este producto está afectado por una retirada: existe una ficha con el mismo identificador.',
     conclusionProbable: 'El modelo coincide; compruebe también la fecha de compra y el número de lote.',
@@ -277,6 +282,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     barcodeLabel: 'Código de barras (GTIN)',
     batchLabel: 'Lote / número de producción',
     categoryLabel: 'Categoría publicada',
+    groupLabel: 'Grupo de producto',
     hazardTitle: 'Cuál es el riesgo',
     measuresTitle: 'Medidas adoptadas por la empresa o la autoridad',
     consumerTitle: 'Qué debe hacer el consumidor',
@@ -293,7 +299,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       'Siga la medida anunciada por el fabricante o el vendedor (devolución, sustitución, reembolso o reparación). Este sitio solo reproduce la medida publicada y nunca decide por su cuenta que un producto es seguro.',
     faqQ3: '¿De dónde procede esta información?',
     faqA3:
-      'Cada retirada enlaza a la autoridad que la publicó (EU Safety Gate, CPSC de EE. UU., openFDA, Centro de Información de Seguridad de Productos de Corea). Los resúmenes y traducciones los redacta 82OPEN y pueden diferir del original.',
+      'Cada retirada enlaza a la autoridad que la publicó (EU Safety Gate, CPSC de EE. UU., NHTSA, Health Canada, OPSS del Reino Unido, Centro de Información de Seguridad de Productos de Corea, centro coreano de retiradas de automóviles, openFDA). Los resúmenes y traducciones los redacta 82OPEN y pueden diferir del original.',
     relatedTitle: 'Otras retiradas de esta marca o modelo',
     brandHubTitle: 'Retiradas por marca',
     brandHubDesc: 'Retiradas publicadas de esta marca.',
@@ -307,7 +313,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: 'Verificar: solo coincide el modelo',
     onProductMore: 'Leer el aviso oficial',
     dossierLink: 'Ficha del producto',
-    filterTitle: 'Filtrar por tipo de riesgo o autoridad',
+    filterTitle: 'Filtrar por grupo de producto, autoridad o riesgo',
     pageLabel: 'Página',
     totalLabel: 'Total',
     previousLabel: 'Anterior',
@@ -317,7 +323,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     eyebrow: 'Rückrufe und Sicherheitshinweise · offizielle Quellen',
     indexTitle: 'Produktrückrufe weltweit — offizielle Hinweise aus EU, USA und Korea',
     indexDescription:
-      'Rückrufe von EU Safety Gate, US CPSC, openFDA und dem koreanischen Produktsicherheitszentrum, geordnet nach Modellnummer, Barcode, Gefahr, Maßnahmen und Link zur Originalquelle. Kostenlos, ohne Konto und ohne Werbung.',
+      'Rückrufe von EU Safety Gate, US CPSC, US NHTSA (Fahrzeuge, Reifen, Kindersitze), Health Canada, UK OPSS, dem koreanischen Produktsicherheitszentrum, dem koreanischen Auto-Rückrufzentrum und openFDA, gruppiert in 8 Produktgruppen (Automobil, Elektrogeräte, Haushalt, Kinder, Lebensmittel und Arzneimittel, Industrie und mehr), mit Modellnummer, Barcode, Gefahr, Maßnahmen und Link zur Originalquelle. Kostenlos, ohne Konto und ohne Werbung.',
     empty: 'Für diese Filter gibt es noch keine Rückrufe.',
     conclusionMatched: 'Dieses Produkt ist von einem Rückruf betroffen — ein Dossier mit derselben Kennung ist vorhanden.',
     conclusionProbable: 'Die Modellnummer stimmt überein — prüfen Sie zusätzlich Kaufdatum und Chargennummer.',
@@ -328,6 +334,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     barcodeLabel: 'Barcode (GTIN)',
     batchLabel: 'Charge / Produktionsnummer',
     categoryLabel: 'Veröffentlichte Kategorie',
+    groupLabel: 'Produktgruppe',
     hazardTitle: 'Worin die Gefahr besteht',
     measuresTitle: 'Maßnahmen des Unternehmens oder der Behörde',
     consumerTitle: 'Was Verbraucher tun sollten',
@@ -344,7 +351,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
       'Folgen Sie der vom Hersteller oder Händler angekündigten Maßnahme (Rückgabe, Austausch, Erstattung oder Reparatur). Diese Seite gibt nur die veröffentlichte Maßnahme wieder und entscheidet nie selbst, dass ein Produkt sicher ist.',
     faqQ3: 'Woher stammen diese Angaben?',
     faqA3:
-      'Jeder Rückruf verlinkt auf die veröffentlichende Behörde (EU Safety Gate, US CPSC, openFDA, koreanisches Produktsicherheitszentrum). Zusammenfassungen und Übersetzungen stammen von 82OPEN und können vom Original abweichen.',
+      'Jeder Rückruf verlinkt auf die veröffentlichende Behörde (EU Safety Gate, US CPSC, US NHTSA, Health Canada, UK OPSS, koreanisches Produktsicherheitszentrum, koreanisches Auto-Rückrufzentrum, openFDA). Zusammenfassungen und Übersetzungen stammen von 82OPEN und können vom Original abweichen.',
     relatedTitle: 'Weitere Rückrufe dieser Marke oder dieses Modells',
     brandHubTitle: 'Rückrufe nach Marke',
     brandHubDesc: 'Veröffentlichte Rückrufe dieser Marke.',
@@ -358,7 +365,7 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     onProductVerify: 'Prüfen — nur die Modellnummer stimmt',
     onProductMore: 'Offiziellen Hinweis lesen',
     dossierLink: 'Produktdossier',
-    filterTitle: 'Nach Gefahrenart oder Behörde filtern',
+    filterTitle: 'Nach Produktgruppe, Behörde oder Gefahrenart filtern',
     pageLabel: 'Seite',
     totalLabel: 'Gesamt',
     previousLabel: 'Zurück',
@@ -370,6 +377,10 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
 export const RECALL_SOURCE_LABEL: Record<string, string> = {
   eu_safety_gate: 'EU Safety Gate',
   us_cpsc: 'US CPSC',
+  us_nhtsa: 'US NHTSA',
+  ca_recalls: 'Health Canada',
+  uk_opss: 'UK OPSS',
   openfda: 'openFDA',
   kr_safetykorea: '제품안전정보센터',
+  kr_car: '국토교통부 자동차리콜센터',
 };

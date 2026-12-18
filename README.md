@@ -32,16 +32,25 @@ without an account.
 
 ## Recall ingest pipeline (`server/ingest/`)
 
-A keyless collector that pulls published product recalls from four public
-sources, normalizes them into one `RecallRecord`, writes them to Firestore and
-renders them as six-language pages.
+A keyless collector that pulls published product recalls from eight public
+sources — consumer products, vehicles and food/medical — normalizes them into one
+`RecallRecord`, writes them to Firestore and renders them as six-language pages.
+Every record is also assigned one of eight cross-source product groups
+(`src/data/recallGroups.ts`: automotive & mobility, appliances & electronics,
+home & living, children & baby, food, drugs & cosmetics, industrial & tools,
+sports, leisure & fashion, other) used by the `/recall` filter chips and the
+`/stats` hub.
 
 | Source | Adapter | Request | Notes |
 |---|---|---|---|
 | EU Safety Gate | `adapters/euSafetyGate.ts` | weekly XML export, `dateFrom`/`dateTo` (max 1 month) | the only source with model number + GTIN + photos together |
 | US CPSC | `adapters/cpsc.ts` | `RestWebServices/Recall?format=json&RecallDateStart&RecallDateEnd` | `Products[].Model` is empty on all records, so the model comes from the prose (`modelFromText: true`, ~23% recovered) |
-| openFDA | `adapters/openfda.ts` | `device/recall.json` + `food/enforcement.json`, 100 newest each | keyless 1,000 calls/day, so two calls per run |
+| US NHTSA | `adapters/nhtsa.ts` | `api.nhtsa.gov/recalls?max=100&offset=N` (newest first; V vehicles, T tires, E equipment, C child seats) | API has no date filter and caps `max` at 100, so pages stop at the window edge |
+| Canada 보건부 | `adapters/canadaRecalls.ts` | `HCRSAMOpenData.json` (open.canada.ca, ~34,500 records, one 16 MB request) | filters on `Last updated` (the dataset has no original publication date), skips `Archived=1` |
+| UK OPSS | `adapters/ukOpss.ts` | `api/search.json?filter_content_store_document_type=product_safety_alert_report_recall` + one `api/content{link}` per notice in the window | structured metadata + HTML body (hazard, corrective action, product table) |
 | Korea 제품안전정보센터 | `adapters/safetykorea.ts` | the board's own POST filter (`selectedOption=6` + 공표일 range), 1 page | robots.txt allows `/`; one request per run |
+| Korea 국토교통부 자동차리콜센터 | `adapters/carKorea.ts` | POST `/ri/stat/list.do` (신문공고일자 filter, 5 rows/page) + POST `/ri/stat/detail.do` per row | detail view is POST-only (GET 405), so the citation is the register and the recall id sits in provenance |
+| openFDA | `adapters/openfda.ts` | `api.fda.gov/device/recall.json` + `food/enforcement.json`, 100 newest each | `api.open.fda.gov` stopped resolving (NXDOMAIN) — the live host is `api.fda.gov`; keyless 1,000 calls/day, two calls per run |
 
 Pipeline: fetch → normalize (`normalize.ts`, Mod-10 GTIN check, model hygiene) →
 match to the catalogue (`match.ts`) → upsert `recalls/{recallId}` (`store.ts`) →
@@ -53,7 +62,7 @@ model only `probable 0.80` (shown on the product page with a *verify* label) ·
 brand only `unmatched 0.50` · otherwise the source index page only.
 
 ```bash
-npm run test:ingest                              # 87 assertions on trimmed real fixtures
+npm run test:ingest                              # 201 assertions on trimmed real fixtures
 npm run ingest:dry -- all 7 3 1                  # live fetch + normalize, writes nothing
 npm run ingest:dry -- eu_safety_gate 7 3 1       # one source (source days limit sample)
 ```
@@ -62,7 +71,7 @@ Endpoints (Cloud Scheduler → `POST /internal/ingest?source=all`):
 
 | Route | Purpose |
 |---|---|
-| `POST /internal/ingest?source=eu_safety_gate\|cpsc...` | run the pipeline; `&dryRun=1&days=7&limit=20` for a verification run |
+| `POST /internal/ingest?source=eu_safety_gate\|cpsc\|nhtsa\|canada\|opss\|safetykorea\|car\|fda\|all` | run the pipeline; `&dryRun=1&days=7&limit=20` for a verification run |
 | `GET /internal/ingest/status` | per-source `ingest_state`, counts by match state, three newest records |
 
 Both are protected with `INGEST_SECRET` (`x-ingest-secret` header) or a Google OIDC

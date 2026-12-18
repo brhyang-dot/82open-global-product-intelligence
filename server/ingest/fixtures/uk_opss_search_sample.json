@@ -1,0 +1,197 @@
+{
+ "total": 3911,
+ "results": [
+  {
+   "description": "Product Safety Report for MaiRide Electric Bicycle Q7 presenting a serious risk of fire and electric shock. ",
+   "format": "product_safety_alert_report_recall",
+   "link": "/product-safety-alerts-reports-recalls/product-safety-report-mairide-electric-bicycle-q7-2612-0101",
+   "organisations": [
+    {
+     "organisation_type": "sub_organisation",
+     "organisation_state": "live",
+     "superseding_organisations": [],
+     "acronym": "",
+     "content_id": "a0ee18e7-9e1e-4ba1-aed5-f3f287dce752",
+     "link": "/government/organisations/office-for-product-safety-and-standards",
+     "parent_organisations": [
+      "department-for-business-innovation-science-and-trade"
+     ],
+     "superseded_organisations": [
+      "regulatory-delivery"
+     ],
+     "analytics_identifier": "OT1246",
+     "title": "Office for Product Safety and Standards",
+     "organisation_crest": "dbt",
+     "organisation_brand": "uk-trade-investment",
+     "child_organisations": [],
+     "logo_formatted_title": "Office for Product <br/>Safety &amp; Standards",
+     "slug": "office-for-product-safety-and-standards",
+     "public_timestamp": "2026-10-14T10:11:34Z"
+    }
+   ],
+   "public_timestamp": "2026-12-17T15:15:51Z",
+   "title": "Product Safety Report: MaiRide Electric Bicycle Q7 (2612-0101)",
+   "topical_events": [],
+   "organisation_content_ids": [
+    "a0ee18e7-9e1e-4ba1-aed5-f3f287dce752"
+   ],
+   "expanded_organisations": [
+    {
+     "organisation_type": "sub_organisation",
+     "organisation_state": "live",
+     "superseding_organisations": [],
+     "acronym": "",
+     "content_id": "a0ee18e7-9e1e-4ba1-aed5-f3f287dce752",
+     "link": "/government/organisations/office-for-product-safety-and-standards",
+     "parent_organisations": [
+      "department-for-business-innovation-science-and-trade"
+     ],
+     "superseded_organisations": [
+      "regulatory-delivery"
+     ],
+     "analytics_identifier": "OT1246",
+     "title": "Office for Product Safety and Standards",
+     "organisation_crest": "dbt",
+     "organisation_brand": "uk-trade-investment",
+     "child_organisations": [],
+     "logo_formatted_title": "Office for Product <br/>Safety &amp; Standards",
+     "slug": "office-for-product-safety-and-standards",
+     "public_timestamp": "2026-10-14T10:11:34Z"
+    }
+   ],
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/product-safety-alerts-reports-recalls/product-safety-report-mairide-electric-bicycle-q7-2612-0101",
+   "elasticsearch_type": "product_safety_alert_report_recall",
+   "document_type": "product_safety_alert_report_recall"
+  },
+  {
+   "description": "Product Safety Report for Fitwalk Treadmill presenting a risk of injuries. ",
+   "format": "product_safety_alert_report_recall",
+   "link": "/product-safety-alerts-reports-recalls/product-safety-report-fitwalk-treadmill-2612-0115",
+   "organisations": [
+    {
+     "organisation_type": "sub_organisation",
+     "organisation_state": "live",
+     "superseding_organisations": [],
+     "acronym": "",
+     "content_id": "a0ee18e7-9e1e-4ba1-aed5-f3f287dce752",
+     "link": "/government/organisations/office-for-product-safety-and-standards",
+     "parent_organisations": [
+      "department-for-business-innovation-science-and-trade"
+     ],
+     "superseded_organisations": [
+      "regulatory-delivery"
+     ],
+     "analytics_identifier": "OT1246",
+     "title": "Office for Product Safety and Standards",
+     "organisation_crest": "dbt",
+     "organisation_brand": "uk-trade-investment",
+     "child_organisations": [],
+     "logo_formatted_title": "Office for Product <br/>Safety &amp; Standards",
+     "slug": "office-for-product-safety-and-standards",
+     "public_timestamp": "2026-10-14T10:11:34Z"
+    }
+   ],
+   "public_timestamp": "2026-12-17T15:12:33Z",
+   "title": "Product Safety Report: Fitwalk Treadmill (2612-0115)",
+   "topical_events": [],
+   "organisation_content_ids": [
+    "a0ee18e7-9e1e-4ba1-aed5-f3f287dce752"
+   ],
+   "expanded_organisations": [
+    {
+     "organisation_type": "sub_organisation",
+     "organisation_state": "live",
+     "superseding_organisations": [],
+     "acronym": "",
+     "content_id": "a0ee18e7-9e1e-4ba1-aed5-f3f287dce752",
+     "link": "/government/organisations/office-for-product-safety-and-standards",
+     "parent_organisations": [
+      "department-for-business-innovation-science-and-trade"
+     ],
+     "superseded_organisations": [
+      "regulatory-delivery"
+     ],
+     "analytics_identifier": "OT1246",
+     "title": "Office for Product Safety and Standards",
+     "organisation_crest": "dbt",
+     "organisation_brand": "uk-trade-investment",
+     "child_organisations": [],
+     "logo_formatted_title": "Office for Product <br/>Safety &amp; Standards",
+     "slug": "office-for-product-safety-and-standards",
+     "public_timestamp": "2026-10-14T10:11:34Z"
+    }
+   ],
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/product-safety-alerts-reports-recalls/product-safety-report-fitwalk-treadmill-2612-0115",
+   "elasticsearch_type": "product_safety_alert_report_recall",
+   "document_type": "product_safety_alert_report_recall"
+  },
+  {
+   "description": "Product Recall for Yuchao Toy Soft Gun presenting a serious risk of injuries and asphyxiation. ",
+   "format": "product_safety_alert_report_recall",
+   "link": "/product-safety-alerts-reports-recalls/product-recall-yuchao-toy-soft-gun-2611-0207",
+   "organisations": [
+    {
+     "organisation_type": "sub_organisation",
+     "organisation_state": "live",
+     "superseding_organisations": [],
+     "acronym": "",
+     "content_id": "a0ee18e7-9e1e-4ba1-aed5-f3f287dce752",
+     "link": "/government/organisations/office-for-product-safety-and-standards",
+     "parent_organisations": [
+      "department-for-business-innovation-science-and-trade"
+     ],
+     "superseded_organisations": [
+      "regulatory-delivery"
+     ],
+     "analytics_identifier": "OT1246",
+     "title": "Office for Product Safety and Standards",
+     "organisation_crest": "dbt",
+     "organisation_brand": "uk-trade-investment",
+     "child_organisations": [],
+     "logo_formatted_title": "Office for Product <br/>Safety &amp; Standards",
+     "slug": "office-for-product-safety-and-standards",
+     "public_timestamp": "2026-10-14T10:11:34Z"
+    }
+   ],
+   "public_timestamp": "2026-12-17T15:08:41Z",
+   "title": "Product Recall: Yuchao Toy Soft Gun (2611-0207)",
+   "topical_events": [],
+   "organisation_content_ids": [
+    "a0ee18e7-9e1e-4ba1-aed5-f3f287dce752"
+   ],
+   "expanded_organisations": [
+    {
+     "organisation_type": "sub_organisation",
+     "organisation_state": "live",
+     "superseding_organisations": [],
+     "acronym": "",
+     "content_id": "a0ee18e7-9e1e-4ba1-aed5-f3f287dce752",
+     "link": "/government/organisations/office-for-product-safety-and-standards",
+     "parent_organisations": [
+      "department-for-business-innovation-science-and-trade"
+     ],
+     "superseded_organisations": [
+      "regulatory-delivery"
+     ],
+     "analytics_identifier": "OT1246",
+     "title": "Office for Product Safety and Standards",
+     "organisation_crest": "dbt",
+     "organisation_brand": "uk-trade-investment",
+     "child_organisations": [],
+     "logo_formatted_title": "Office for Product <br/>Safety &amp; Standards",
+     "slug": "office-for-product-safety-and-standards",
+     "public_timestamp": "2026-10-14T10:11:34Z"
+    }
+   ],
+   "index": "govuk",
+   "es_score": null,
+   "_id": "/product-safety-alerts-reports-recalls/product-recall-yuchao-toy-soft-gun-2611-0207",
+   "elasticsearch_type": "product_safety_alert_report_recall",
+   "document_type": "product_safety_alert_report_recall"
+  }
+ ]
+}

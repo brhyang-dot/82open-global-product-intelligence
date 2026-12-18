@@ -30,18 +30,43 @@ export const RECALL_SOURCE_META: Record<string, { label: Label; url: string }> =
     label: { ko: '미국 CPSC', en: 'US CPSC' },
     url: 'https://www.cpsc.gov/Recalls',
   },
+  us_nhtsa: {
+    label: { ko: '미국 NHTSA 자동차·타이어·카시트', en: 'US NHTSA (vehicles, tires, car seats)' },
+    url: 'https://www.nhtsa.gov/recalls',
+  },
+  ca_recalls: {
+    label: { ko: '캐나다 보건부 리콜·안전경보', en: 'Health Canada recalls and safety alerts' },
+    url: 'https://recalls-rappels.canada.ca/en',
+  },
+  uk_opss: {
+    label: { ko: '영국 OPSS 제품안전', en: 'UK OPSS product safety alerts' },
+    url: 'https://www.gov.uk/product-safety-alerts-reports-recalls',
+  },
   kr_safetykorea: {
     label: { ko: '한국 제품안전정보센터', en: 'Korea Product Safety (safetykorea.kr)' },
     url: 'https://www.safetykorea.kr/',
   },
+  kr_car: {
+    label: { ko: '국토교통부 자동차리콜센터', en: 'Korea MOTIE auto recall centre (car.go.kr)' },
+    url: 'https://www.car.go.kr/ri/stat/list.do',
+  },
   openfda: {
-    label: { ko: 'openFDA', en: 'openFDA' },
+    label: { ko: 'openFDA (의료기기·식품)', en: 'openFDA (devices, food)' },
     url: 'https://open.fda.gov/apis/device/recall/',
   },
 };
 
-/** The four publishers this deployment collects, in the order they are shown. */
-export const RECALL_SOURCE_ORDER = ['eu_safety_gate', 'us_cpsc', 'kr_safetykorea', 'openfda'];
+/** The eight publishers this deployment collects, in the order they are shown. */
+export const RECALL_SOURCE_ORDER = [
+  'eu_safety_gate',
+  'us_cpsc',
+  'us_nhtsa',
+  'ca_recalls',
+  'uk_opss',
+  'kr_safetykorea',
+  'kr_car',
+  'openfda',
+];
 
 export function sourceLabel(source: string): Label {
   return RECALL_SOURCE_META[source]?.label || { ko: source, en: source };
@@ -73,6 +98,27 @@ const HAZARD_ALIASES: Record<string, string> = {
   laceration: 'cuts',
   cuts: 'cuts',
   microbiological: 'microbiological',
+  'flammability hazard': 'fire',
+  'flame': 'fire',
+  'asphyxiation': 'suffocation',
+  'asphyxiation hazard': 'suffocation',
+  'fall hazard': 'fall',
+  'fall': 'fall',
+  'crush hazard': 'crush',
+  'crush': 'crush',
+  'impact hazard': 'injuries',
+  'impact injury': 'injuries',
+  'laceration hazard': 'cuts',
+  'puncture hazard': 'cuts',
+  'cut hazard': 'cuts',
+  'allergen': 'allergen',
+  'undeclared allergen': 'allergen',
+  'foreign object': 'foreign-object',
+  'foreign material': 'foreign-object',
+  'explosion': 'explosion',
+  'explosion hazard': 'explosion',
+  'health risk': 'health',
+  'other': 'other',
 };
 
 export const HAZARD_LABELS: Record<string, Label> = {
@@ -93,6 +139,13 @@ export const HAZARD_LABELS: Record<string, Label> = {
   hearing: { ko: '청력 손상', en: 'Damage to hearing' },
   cuts: { ko: '열상·절상', en: 'Cuts and lacerations' },
   microbiological: { ko: '미생물 오염', en: 'Microbiological' },
+  fall: { ko: '낙상·추락', en: 'Fall' },
+  crush: { ko: '압궤·눌림', en: 'Crush' },
+  allergen: { ko: '알레르기 유발성분 미표기', en: 'Undeclared allergen' },
+  'foreign-object': { ko: '이물질 혼입', en: 'Foreign object' },
+  explosion: { ko: '폭발', en: 'Explosion' },
+  health: { ko: '건강 위험', en: 'Health risk' },
+  other: { ko: '기타', en: 'Other' },
 };
 
 function normalizeWord(value: string): string {
@@ -157,6 +210,7 @@ const COUNTRY_LABELS: Record<string, Label> = {
   china: { ko: '중국', en: 'China' },
   brazil: { ko: '브라질', en: 'Brazil' },
   switzerland: { ko: '스위스', en: 'Switzerland' },
+  canada: { ko: '캐나다', en: 'Canada' },
   'united-kingdom': { ko: '영국', en: 'United Kingdom' },
   russia: { ko: '러시아', en: 'Russian Federation' },
   cambodia: { ko: '캄보디아', en: 'Cambodia' },
@@ -247,6 +301,22 @@ const CATEGORY_LABELS: Record<string, Label> = {
     ko: '어댑터·전원·충전기·배터리',
     en: 'Adapter, power supply, charger, battery',
   },
+  'decorative-articles': { ko: '장식용품', en: 'Decorative articles' },
+  'lighting-chains': { ko: '조명 체인', en: 'Lighting chains' },
+  'gas-appliances-and-components': { ko: '가스기기·부품', en: 'Gas appliances and components' },
+  'laser-pointers': { ko: '레이저 포인터', en: 'Laser pointers' },
+  'motor-vehicle-equipment': { ko: '자동차 용품·부품', en: 'Motor vehicle equipment' },
+  'child-car-seat': { ko: '카시트', en: 'Child car seat' },
+  tires: { ko: '타이어', en: 'Tires' },
+  'high-chairs': { ko: '하이체어', en: 'High chairs' },
+  'swings-or-swing-sets': { ko: '그네·그네대', en: 'Swings or swing sets' },
+  'nightwear': { ko: '잠옷', en: 'Nightwear' },
+  'books-magazines-albums': { ko: '도서·잡지', en: 'Books, magazines, albums' },
+  'climbing-equipment': { ko: '등반 장비', en: 'Climbing equipment' },
+  'electric-blankets-warmers': { ko: '전기 담요·온열기', en: 'Electric blankets and warmers' },
+  'hair-dryers': { ko: '드라이어', en: 'Hair dryers' },
+  'speakers': { ko: '스피커', en: 'Speakers' },
+  'laser-pointer': { ko: '레이저 포인터', en: 'Laser pointer' },
 };
 
 export function categoryKey(value: string | undefined): string | null {

@@ -8,13 +8,25 @@
  */
 import type { UILanguage } from '../../src/types';
 
-export type RecallSourceId = 'eu_safety_gate' | 'us_cpsc' | 'openfda' | 'kr_safetykorea';
+export type RecallSourceId =
+  | 'eu_safety_gate'
+  | 'us_cpsc'
+  | 'us_nhtsa'
+  | 'ca_recalls'
+  | 'uk_opss'
+  | 'kr_safetykorea'
+  | 'kr_car'
+  | 'openfda';
 
 export const RECALL_SOURCES: RecallSourceId[] = [
   'eu_safety_gate',
   'us_cpsc',
-  'openfda',
+  'us_nhtsa',
+  'ca_recalls',
+  'uk_opss',
   'kr_safetykorea',
+  'kr_car',
+  'openfda',
 ];
 
 export type RecallMatchState = 'matched' | 'probable' | 'unmatched';
@@ -88,7 +100,7 @@ export interface RecallRecord {
   sourceLanguage: 'en' | 'ko';
   /** Publication date of the alert, YYYY-MM-DD. */
   publishedAt: string;
-  jurisdiction: 'EU' | 'US' | 'KR';
+  jurisdiction: 'EU' | 'US' | 'KR' | 'CA' | 'UK';
   notifyingCountry?: string;
   countryOfOrigin?: string;
   /** Headline in the source language (used when no translation exists). */

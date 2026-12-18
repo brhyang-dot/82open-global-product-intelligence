@@ -20,7 +20,15 @@ import { matchRecall, brandsMatch } from '../server/ingest/match';
 import { contentHashOf } from '../server/ingest/store';
 import { repairModelFields, replaceModelInText } from '../server/ingest/repair';
 import { extractBlocks, elementText, elementTexts, stripHtml, dmyToIso } from '../server/ingest/text';
-import { recallHubMeta, recallPageMeta, recallIndexMeta, recallSitemapEntries, slugKey } from '../server/recallSeo';
+import { recallHubMeta, recallPageMeta, recallIndexMeta, recallSitemapEntries, slugKey, filterRecallRecords, recallFacets } from '../server/recallSeo';
+import { parseNhtsaRecords, nhtsaUrl } from '../server/ingest/adapters/nhtsa';
+import { parseCarKoreaList, parseCarKoreaDetail, parseCarKoreaRecord, cleanKoreanCompany } from '../server/ingest/adapters/carKorea';
+import { parseCanadaRecalls, canadaOrgLabel, CANADA_RECALLS_URL } from '../server/ingest/adapters/canadaRecalls';
+import { parseUkOpssRecord, ukOpssSearchUrl, ukOpssContentUrl, ukCategoryLabel } from '../server/ingest/adapters/ukOpss';
+import { deviceRecallUrl, foodEnforcementUrl } from '../server/ingest/adapters/openfda';
+import { recallGroupOf, RECALL_GROUP_META } from '../src/data/recallGroups';
+import { RECALL_SOURCE_META, RECALL_SOURCE_ORDER, sourceLabel } from '../src/data/recallLabels';
+import { computeRecallStats } from '../server/recallStats';
 import { productPageMeta } from '../server/seo';
 import type { ProductDossier } from '../src/types';
 import type { RecallRecord } from '../server/ingest/types';
@@ -421,6 +429,151 @@ const skRecords = parseSafetyKoreaBoard(read('safetykorea_board_sample.html'), {
     replaceModelInText('Motorcycle (Triumph) model L101, L101R', ['L101,L101R', 'L101', 'L101R'], 'L101, L101R'),
     'Motorcycle (Triumph) model L101, L101R'
   );
+}
+
+
+// ---------------------------------------------------------------------------
+// NHTSA — vehicles, equipment, tires, child seats
+// ---------------------------------------------------------------------------
+const nhtsaRecords = parseNhtsaRecords(readJson('nhtsa_sample.json').results, { feedUrl: 'fixture', fetchedAt });
+{
+  equal('NHTSA parses every record', nhtsaRecords.length, 4);
+  const v = nhtsaRecords[0];
+  equal('NHTSA id is the campaign number', v.recallId, 'nhtsa-26V818000');
+  equal('NHTSA jurisdiction', v.jurisdiction, 'US');
+  equal('NHTSA publication date', v.publishedAt, '2026-12-15');
+  equal('NHTSA category for a vehicle campaign', v.product.categorySource, 'Motor vehicles');
+  equal('NHTSA brand is the manufacturer', v.product.brand, 'Motor Coach Industries, Inc');
+  check('NHTSA title drops the FMVSS tag but keeps the subject', v.title.startsWith('Wheelchair Lift May Have Incorrectly Labeled Controller'), v.title);
+  check('NHTSA keeps the remedy as corrective action', v.consumerAction!.includes('Owner notification letters'));
+  check('NHTSA units are stated', v.product.units === '3,882 vehicles', v.product.units);
+  check('NHTSA source link is the recall page', v.sourceUrl === 'https://www.nhtsa.gov/recalls?nhtsaId=26V818000', v.sourceUrl);
+  check('NHTSA legal basis finds FMVSS 403', v.legalBasis.includes('FMVSS 403'), v.legalBasis.join(','));
+  const tire = nhtsaRecords[1];
+  equal('NHTSA tire campaign category', tire.product.categorySource, 'Tires');
+  check('NHTSA tire risk includes loss of control', tire.hazard.riskTypes.includes('Injury'), tire.hazard.riskTypes.join(','));
+  equal('NHTSA equipment category', nhtsaRecords[2].product.categorySource, 'Motor vehicle equipment');
+  equal('NHTSA child seat category', nhtsaRecords[3].product.categorySource, 'Child car seats');
+  equal('NHTSA child seat id prefix', nhtsaRecords[3].recallId, 'nhtsa-26C006000');
+  const windowed = parseNhtsaRecords(readJson('nhtsa_sample.json').results, { feedUrl: 'fixture', fetchedAt, since: '2026-12-01' });
+  equal('NHTSA drops records before the window', windowed.length, 3);
+  check('NHTSA url asks for 100 rows from offset 0', nhtsaUrl(0, 100).includes('max=100') && nhtsaUrl(0, 100).includes('offset=0'));
+  check('NHTSA url caps the page size at 100', nhtsaUrl(0, 500).includes('max=100'));
+}
+
+// ---------------------------------------------------------------------------
+// Korea car.go.kr — vehicle recall register
+// ---------------------------------------------------------------------------
+{
+  const list = parseCarKoreaList(read('car_korea_list_sample.html'));
+  equal('car.go.kr list counts every row', list.items.length, 5);
+  equal('car.go.kr list reads the total', list.total, 5);
+  equal('car.go.kr list keeps the recall id', list.items[0].recallId, '6575');
+  equal('car.go.kr list keeps the ctype', list.items[0].ctype, 'O');
+  check('car.go.kr list strips the badge from the title', !list.items[0].title.includes('중대리콜'), list.items[0].title);
+  check('car.go.kr list title names the car', list.items[0].title.includes('BMW M3 Competition'), list.items[0].title);
+  equal('car.go.kr list row date', list.items[0].date, '2026-12-18');
+
+  const detail = parseCarKoreaDetail(read('car_korea_detail_sample.html'));
+  equal('car.go.kr detail reads the maker', detail.maker, '비엠더블유코리아(주)');
+  equal('car.go.kr detail reads the car name', detail.carName, 'BMW M3 Competition M xDrive');
+  equal('car.go.kr detail reads the written date', detail.writtenAt, '2026-12-17');
+  equal('car.go.kr detail reads the device class', detail.deviceClass, '원동기(동력발생장치) 기타');
+  check('car.go.kr detail reads the defect', (detail.defect || '').includes('화재'), detail.defect);
+  check('car.go.kr detail reads the remedy', (detail.remedy || '').includes('터보차저를 교체'), detail.remedy);
+  check('car.go.kr detail reads the contact', (detail.contact || '').includes('080-269-5181'), detail.contact);
+
+  const record = parseCarKoreaRecord(list.items[0], detail, { feedUrl: 'fixture', fetchedAt });
+  equal('car.go.kr id prefix', record.recallId, 'car-6575');
+  equal('car.go.kr jurisdiction', record.jurisdiction, 'KR');
+  equal('car.go.kr source language', record.sourceLanguage, 'ko');
+  equal('car.go.kr date is the written date', record.publishedAt, '2026-12-17');
+  equal('car.go.kr brand drops the company suffix', record.product.brand, '비엠더블유코리아');
+  equal('car.go.kr category', record.product.categorySource, '자동차');
+  check('car.go.kr fire is a hazard type', record.hazard.riskTypes.includes('Fire'), record.hazard.riskTypes.join(','));
+  equal('car.go.kr measure effective date', record.measures[0].effectiveDate, '2026-12-18');
+  check('car.go.kr citation is the public register', record.sourceUrl === 'https://www.car.go.kr/ri/stat/list.do');
+  equal('car.go.kr keeps the recall id in provenance', record.provenance.sourceDetailId, '6575');
+  equal('Korean company suffix cleanup', cleanKoreanCompany('(주)그래'), '그래');
+  equal('Korean company suffix cleanup keeps the name', cleanKoreanCompany('비엠더블유코리아(주)'), '비엠더블유코리아');
+}
+
+// ---------------------------------------------------------------------------
+// Canada — Health Canada open data
+// ---------------------------------------------------------------------------
+const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'), { feedUrl: CANADA_RECALLS_URL, fetchedAt, since: '2026-12-01' });
+{
+  equal('Canada parses every active record in the window', canadaRecords.length, 3);
+  const tc = canadaRecords[0];
+  equal('Canada id prefix', tc.recallId, 'ca-83109');
+  equal('Canada jurisdiction', tc.jurisdiction, 'CA');
+  equal('Canada notifying country', tc.notifyingCountry, 'Canada');
+  equal('Canada date is Last updated', tc.publishedAt, '2026-12-14');
+  check('Canada category names the branch and the category', (tc.product.categorySource || '').includes('Transport Canada'), tc.product.categorySource);
+  check('Canada keeps the published title', tc.title.includes('Transport Canada Recall'));
+  const cp = canadaRecords[1];
+  equal('Canada flammability hazard maps to Fire', cp.hazard.riskTypes[0], 'Fire');
+  check('Canada consumer action is kept', Boolean(canadaRecords[1].consumerAction));
+  equal('Canada recall class becomes the level', canadaRecords[2].hazard.level, 'Class 2');
+  equal('Canada archived records are skipped', parseCanadaRecalls([{ NID: '1', Archived: '1', 'Last updated': '2026-12-10' }], { feedUrl: 'f', fetchedAt }).length, 0);
+  equal('Canada records before the window are skipped', parseCanadaRecalls(readJson('canada_recalls_sample.json'), { feedUrl: 'f', fetchedAt, since: '2026-12-15' }).length, 2);
+  equal('Canada organisation label', canadaOrgLabel('CFIA'), 'Canadian Food Inspection Agency');
+}
+
+// ---------------------------------------------------------------------------
+// UK OPSS — GOV.UK content API
+// ---------------------------------------------------------------------------
+{
+  const record = parseUkOpssRecord(readJson('uk_opss_detail_sample.json'), { feedUrl: 'fixture', fetchedAt })!;
+  check('UK OPSS parses the notice', Boolean(record));
+  equal('UK OPSS id is the PSD notification number', record.recallId, 'uk-2611-0207');
+  equal('UK OPSS jurisdiction', record.jurisdiction, 'UK');
+  equal('UK OPSS publication date', record.publishedAt, '2026-12-17');
+  equal('UK OPSS product name comes from the summary', record.product.name, 'Yuchao Toy Soft Gun');
+  equal('UK OPSS brand is the manufacturer', record.product.brand, 'Yuchao Toy');
+  equal('UK OPSS barcode is kept when Mod-10 passes', record.product.barcode, '5060578425273');
+  equal('UK OPSS category is humanised', record.product.categorySource, 'Toys');
+  equal('UK OPSS risk level', record.hazard.level, 'Serious');
+  check('UK OPSS hazard names asphyxiation', record.hazard.riskTypes.includes('Suffocation'), record.hazard.riskTypes.join(','));
+  check('UK OPSS consumer action is the corrective action', (record.consumerAction || '').includes('stop using the product immediately'));
+  check('UK OPSS legal basis cites the Toys Regulations', record.legalBasis.some((item) => item.includes('Toys (Safety) Regulations 2011')), record.legalBasis.join(','));
+  equal('UK OPSS source link is the gov.uk page', record.sourceUrl, 'https://www.gov.uk/product-safety-alerts-reports-recalls/product-recall-yuchao-toy-soft-gun-2611-0207');
+  equal('UK OPSS category slug label', ukCategoryLabel('electrical-appliances-equipment'), 'Electrical appliances and equipment');
+  check('UK OPSS search url filters the document type', ukOpssSearchUrl(0, 100).includes('filter_content_store_document_type=product_safety_alert_report_recall'));
+  check('UK OPSS content url points at the content API', ukOpssContentUrl('/product-safety-alerts-reports-recalls/x') === 'https://www.gov.uk/api/content/product-safety-alerts-reports-recalls/x');
+}
+
+// ---------------------------------------------------------------------------
+// openFDA endpoint + product groups + 8 sources
+// ---------------------------------------------------------------------------
+{
+  check('openFDA uses the live api.fda.gov host', deviceRecallUrl().startsWith('https://api.fda.gov/device/recall.json'));
+  check('openFDA food uses the live api.fda.gov host', foodEnforcementUrl().startsWith('https://api.fda.gov/food/enforcement.json'));
+  check('the eight sources all have a label and a portal', RECALL_SOURCE_ORDER.length === 8 && RECALL_SOURCE_ORDER.every((id) => RECALL_SOURCE_META[id]?.url && sourceLabel(id).ko));
+
+  equal('EU toy category -> children', recallGroupOf(sgRecords[0]), 'kids');
+  equal('NHTSA -> automotive', recallGroupOf(nhtsaRecords[0]), 'auto');
+  equal('car.go.kr -> automotive', recallGroupOf(parseCarKoreaRecord(parseCarKoreaList(read('car_korea_list_sample.html')).items[0], parseCarKoreaDetail(read('car_korea_detail_sample.html')), { feedUrl: 'f', fetchedAt })), 'auto');
+  equal('Canada Transport Canada child car seat -> automotive', recallGroupOf(canadaRecords[0]), 'auto');
+  equal('Canada chemicals -> home & living', recallGroupOf(canadaRecords[1]), 'home');
+  equal('Canada CFIA food -> food & drugs', recallGroupOf(canadaRecords[2]), 'health');
+  equal('UK toy notice -> children', recallGroupOf(parseUkOpssRecord(readJson('uk_opss_detail_sample.json'), { feedUrl: 'f', fetchedAt })!), 'kids');
+  equal('CPSC sample -> appliances & electronics', recallGroupOf(cpscRecords[0]), 'electronics');
+  equal('openFDA device recall -> food & drugs', recallGroupOf(parseDeviceRecalls(readJson('openfda_device_sample.json').results, { feedUrl: 'f', fetchedAt, since: '2000-01-01' })[0]), 'health');
+  equal('a record with nothing to go on is other', recallGroupOf({ source: 'us_cpsc', title: 'Zzz', product: { name: 'Zzz' } }), 'other');
+  check('every group has a Korean and English label', Object.values(RECALL_GROUP_META).every((label) => label.ko && label.en));
+
+  const all = [...sgRecords, ...cpscRecords, ...skRecords, ...nhtsaRecords, ...canadaRecords];
+  const facets = recallFacets(all);
+  check('facets carry product groups', facets.groups.length > 0 && facets.groups.every((item) => item.count > 0));
+  check('facets carry all eight sources that have records', facets.sources.some((item) => item.key === 'us_nhtsa'));
+  const kidsOnly = filterRecallRecords(all, { group: 'kids' });
+  check('group filter keeps only that group', kidsOnly.length > 0 && kidsOnly.every((record) => recallGroupOf(record) === 'kids'));
+  check('group filter excludes other groups', filterRecallRecords(all, { group: 'kids' }).length < all.length);
+  const statsCheck = computeRecallStats(all);
+  check('stats categories are product groups with links', statsCheck.categories.every((row) => (row.href || '').startsWith('/recall?group=')));
+  check('stats sources list has eight rows', statsCheck.sources.length === 8);
+  check('recall index renders group facet links', recallIndexMeta(all, 'ko', 'https://portal.82shops.com', { facets }).noscriptHtml.includes('?group='));
 }
 
 // ---------------------------------------------------------------------------

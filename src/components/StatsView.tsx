@@ -262,7 +262,7 @@ export default function StatsView({ lang, onNavigate }: StatsViewProps) {
           </Section>
 
           <Section title={copy.statsCategories} note={copy.statsCategoriesNote}>
-            <BarList rows={stats.categories} lang={lang} />
+            <BarList rows={stats.categories} lang={lang} linkFor={linkTo} />
           </Section>
 
           {stats.recallTypes.length ? (

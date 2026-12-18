@@ -101,14 +101,26 @@ const fixtures: RecallRecord[] = [
 console.log('== statistics ==');
 const stats = computeRecallStats(fixtures);
 checkEqual('counts every record', stats.total, fixtures.length);
-checkEqual('sources in fixed order', stats.sources.map((row) => row.key), ['eu_safety_gate', 'us_cpsc', 'kr_safetykorea', 'openfda']);
+checkEqual('sources in fixed order', stats.sources.map((row) => row.key), [
+  'eu_safety_gate',
+  'us_cpsc',
+  'us_nhtsa',
+  'ca_recalls',
+  'uk_opss',
+  'kr_safetykorea',
+  'kr_car',
+  'openfda',
+]);
 checkEqual('EU counts', stats.sources[0].count, 5);
-checkEqual('openFDA stays listed with 0', stats.sources[3].count, 0);
+checkEqual('a wired source with no records stays listed with 0', stats.sources.find((row) => row.key === 'openfda')?.count, 0);
 checkEqual('Injury and Injuries are one hazard', stats.hazards.find((row) => row.key === 'injuries')?.count, 2);
 checkEqual('Chemical hazard maps to chemical', stats.hazards.find((row) => row.key === 'chemical')?.count, 1);
 checkEqual('a record without a hazard word is counted apart', stats.hazardsUnstated, 1);
 checkEqual('Korean recall type is not a category', stats.recallTypes.map((row) => row.key), ['명령에따른리콜']);
-checkEqual('categories hold the published product category only', stats.categories.find((row) => row.key === 'cosmetics')?.count, 2);
+checkEqual('categories are the cross-source product groups', stats.categories.find((row) => row.key === 'health')?.count, 2);
+checkEqual('a product group row links to the filtered recall list', stats.categories.find((row) => row.key === 'kids')?.href, '/recall?group=kids');
+checkEqual('a toy category counts under children', stats.categories.find((row) => row.key === 'kids')?.count, 2);
+checkEqual('a Korean product name (마사지건) counts under appliances', stats.categories.find((row) => row.key === 'electronics')?.count, 1);
 checkEqual('Korean notifying country normalizes to Korea', stats.countries.find((row) => row.key === 'korea')?.count, 1);
 checkEqual('origin: the long spelling of China lands on the China row', stats.origins.find((row) => row.key === 'china')?.count, 1);
 checkEqual('origin: several countries stay one bucket', stats.origins.find((row) => row.key === 'multiple')?.count, 1);
@@ -126,7 +138,7 @@ checkEqual('the last day carries its own count', stats.days[13].count, 1);
 checkEqual('the day before carries both alerts of that day', stats.days[12].count, 2);
 checkEqual('identifiers: barcode present', stats.identifiers.barcodes, 1);
 checkEqual('matched dossier counted', stats.matchedDossiers, 1);
-checkEqual('agency portal urls are present', stats.agencies.filter((row) => row.url).length, 4);
+checkEqual('agency portal urls are present', stats.agencies.filter((row) => row.url).length, 8);
 
 console.log('== product check ==');
 const gtinResult = runRecallCheck(fixtures, '4547648405829', 'ko');
@@ -151,7 +163,7 @@ const noneResult = runRecallCheck(fixtures, 'Bosch KGN39', 'ko');
 checkEqual('an unknown value has no match', noneResult.state, 'none');
 checkEqual('a no-match answer lists no hits', noneResult.hits.length, 0);
 check('a no-match answer still states the dataset size', noneResult.total === fixtures.length && noneResult.latest === '2026-12-09');
-checkEqual('every agency is listed with its count', noneResult.agencies.length, 4);
+checkEqual('every agency is listed with its count', noneResult.agencies.length, 8);
 check('a barcode of the wrong length is not read as one', !looksLikeGtin('12345'));
 
 console.log('== page metadata ==');

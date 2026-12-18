@@ -12,6 +12,10 @@ import { fetchEuSafetyGate, parseEuSafetyGateXml } from './adapters/euSafetyGate
 import { fetchCpsc, parseCpscRecords } from './adapters/cpsc';
 import { fetchOpenFda, parseDeviceRecalls, parseFoodEnforcement } from './adapters/openfda';
 import { fetchSafetyKorea, parseSafetyKoreaBoard } from './adapters/safetykorea';
+import { fetchNhtsa, parseNhtsaRecords } from './adapters/nhtsa';
+import { fetchCanadaRecalls, parseCanadaRecalls } from './adapters/canadaRecalls';
+import { fetchUkOpss, parseUkOpssRecord } from './adapters/ukOpss';
+import { fetchCarKorea, parseCarKoreaRecord } from './adapters/carKorea';
 import { matchRecall } from './match';
 import { contentHashOf } from './store';
 import {
@@ -84,12 +88,17 @@ export async function runIngest(options: RunOptions): Promise<IngestReport> {
     let records: RecallRecord[] = [];
 
     // Lookback per source: the EU feed is a 7-day bulletin, CPSC publishes a few
-    // notices a week, and openFDA posts with a longer lag — none of these windows
-    // can exceed the 30 days the Safety Gate API accepts.
+    // notices a week, NHTSA/Canada/UK/car.go.kr a handful a day, and openFDA
+    // posts with a longer lag — none of these windows can exceed the 30 days
+    // the Safety Gate API accepts.
     const sourceDays =
       source === 'eu_safety_gate'
         ? days
         : source === 'us_cpsc'
+        ? Math.max(days, 14)
+        : source === 'kr_car'
+        ? Math.max(days, 7)
+        : source === 'us_nhtsa' || source === 'ca_recalls' || source === 'uk_opss'
         ? Math.max(days, 14)
         : source === 'openfda'
         ? Math.max(days, 30)
@@ -136,6 +145,42 @@ export async function runIngest(options: RunOptions): Promise<IngestReport> {
         if (!feed.ok) result.errors.push(feed.error || 'fetch failed');
         else records = parseSafetyKoreaBoard(feed.html, { feedUrl: feed.url, fetchedAt });
         result.fetched = records.length;
+      } else if (source === 'us_nhtsa') {
+        const feed = await fetchNhtsa(sinceSource);
+        result.feedUrl = feed.url;
+        for (const error of feed.errors) result.errors.push(error);
+        if (feed.ok) {
+          result.fetched = feed.json.length;
+          records = parseNhtsaRecords(feed.json, { feedUrl: feed.url, fetchedAt, since: sinceSource });
+        }
+      } else if (source === 'ca_recalls') {
+        const feed = await fetchCanadaRecalls();
+        result.feedUrl = feed.url;
+        if (!feed.ok || !feed.json) result.errors.push(feed.error || 'fetch failed');
+        else {
+          result.fetched = feed.json.length;
+          records = parseCanadaRecalls(feed.json, { feedUrl: feed.url, fetchedAt, since: sinceSource });
+        }
+      } else if (source === 'uk_opss') {
+        const feed = await fetchUkOpss(sinceSource);
+        result.feedUrl = feed.url;
+        for (const error of feed.errors) result.errors.push(error);
+        result.fetched = feed.items.length;
+        if (feed.ok) {
+          records = feed.details
+            .map(({ detail }) => (detail ? parseUkOpssRecord(detail, { feedUrl: feed.url, fetchedAt }) : null))
+            .filter((record): record is RecallRecord => Boolean(record));
+        }
+      } else if (source === 'kr_car') {
+        const feed = await fetchCarKorea(fromSource, to);
+        result.feedUrl = feed.url;
+        for (const error of feed.errors) result.errors.push(error);
+        result.fetched = feed.items.length;
+        if (feed.ok) {
+          records = feed.pairs.map(({ item, detail }) =>
+            parseCarKoreaRecord(item, detail, { feedUrl: feed.url, fetchedAt })
+          );
+        }
       }
     } catch (error) {
       result.errors.push(`fetch/parse: ${(error as Error).message}`);

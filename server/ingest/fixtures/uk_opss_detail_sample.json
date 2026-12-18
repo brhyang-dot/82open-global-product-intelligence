@@ -1,0 +1,84 @@
+{
+ "analytics_identifier": null,
+ "base_path": "/product-safety-alerts-reports-recalls/product-recall-yuchao-toy-soft-gun-2611-0207",
+ "content_id": "1628441a-8904-49e9-afd4-d5a9b7c6d0ff",
+ "description": "Product Recall for Yuchao Toy Soft Gun presenting a serious risk of injuries and asphyxiation. ",
+ "details": {
+  "attachments": [
+   {
+    "attachment_type": "file",
+    "content_id": "c25ea9b9-b839-48b1-91fb-259edfabf675",
+    "content_type": "application/pdf",
+    "created_at": "2026-12-16T15:29:38+00:00",
+    "id": "c25ea9b9-b839-48b1-91fb-259edfabf675",
+    "title": "Link to product image and PDF",
+    "updated_at": "2026-12-16T15:29:38+00:00",
+    "url": "https://assets.publishing.service.gov.uk/media/6b22ae621be320b21c290f80/2611-0207-product-recall-soft-gun.pdf"
+   }
+  ],
+  "body": "<h2 id=\"summary\">Summary</h2>\n\n<p>Product: Yuchao Toy Soft Gun</p>\n\n<p>Hazard: The product presents a serious risk of asphyxiation and injuries because it contains water beads which expand many times their original size.</p>\n\n<p>Corrective action: The product has been recalled from end users by Guru Nanak Enterprises Ltd.</p>\n\n<h2 id=\"product-information\">Product information</h2>\n\n<a data-module=\"govuk-skip-link\" class=\"gem-c-skip-link govuk-skip-link govuk-!-display-none-print\" href=\"#table-skip-1\">Skip past table 1</a> <table>\n  <thead>\n    <tr>\n      <th scope=\"col\">Type</th>\n      <th scope=\"col\">Toys – Fancy Dress Accessories (Non Powered)</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td>Barcode</td>\n      <td>5060578425273</td>\n    </tr>\n    <tr>\n      <td>Manufacturer</td>\n      <td>Yuchao Toy</td>\n    </tr>\n    <tr>\n      <td>Importer</td>\n      <td>Guru Nanak Enterprises Ltd</td>\n    </tr>\n    <tr>\n      <td>Other identifiers</td>\n      <td>GN-596, 36, 8820</td>\n    </tr>\n    <tr>\n      <td>Country of Origin</td>\n      <td>China</td>\n    </tr>\n    <tr>\n      <td>Product Description</td>\n      <td>Toy gun sold with cartridges and water beads.</td>\n    </tr>\n    <tr>\n      <td>Product Report and Image</td>\n      <td><span id=\"attachment_c25ea9b9-b839-48b1-91fb-259edfabf675\" class=\"attachment-inline\"><a href=\"https://assets.publishing.service.gov.uk/media/6b22ae621be320b21c290f80/2611-0207-product-recall-soft-gun.pdf\">Link to product image and PDF</a></span></td>\n    </tr>\n  </tbody>\n</table> <div id=\"table-skip-1\"></div>\n\n<h2 id=\"hazard\">Hazard</h2>\n\n<p>The product presents a serious risk of asphyxiation and injuries because it contains water beads which expand many times their original size. If the beads are swallowed in their hydrated form, they can block a young child’s airway.</p>\n\n<p>OPSS has published a Product Safety Alert for water beads, which can be accessed at: <a href=\"https://www.gov.uk/product-safety-alerts-reports-recalls/product-safety-alert-water-beads-psa7\">https://www.gov.uk/product-safety-alerts-reports-recalls/product-safety-alert-water-beads-psa7</a></p>\n\n<p>The product does not meet the requirements of the Toys (Safety) Regulations 2011.</p>\n\n<h2 id=\"corrective-action\">Corrective action</h2>\n\n<p>The product has been recalled from end users by Guru Nanak Enterprises Ltd. Consumers should stop using the product immediately and keep it out of reach of children. Contact the retailer/supplier for a replacement or refund.</p>\n\n<h3 id=\"additional-information\">Additional information</h3>\n\n<p>PSD notification number: 2611-0207</p>\n\n<p>Notified by: Local Authority Trading Standards</p>\n",
+  "change_history": [
+   {
+    "note": "First published.",
+    "public_timestamp": "2026-12-17T15:08:41Z"
+   }
+  ],
+  "headers": [
+   {
+    "id": "summary",
+    "level": 2,
+    "text": "Summary"
+   },
+   {
+    "id": "product-information",
+    "level": 2,
+    "text": "Product information"
+   },
+   {
+    "id": "hazard",
+    "level": 2,
+    "text": "Hazard"
+   },
+   {
+    "headers": [
+     {
+      "id": "additional-information",
+      "level": 3,
+      "text": "Additional information"
+     }
+    ],
+    "id": "corrective-action",
+    "level": 2,
+    "text": "Corrective action"
+   }
+  ],
+  "max_cache_time": 10,
+  "metadata": {
+   "product_alert_type": "product-recall",
+   "product_category": "toys",
+   "product_measure_type": [
+    "recall-of-product-from-end-users"
+   ],
+   "product_recall_alert_date": "2026-12-17",
+   "product_risk_level": "serious"
+  },
+  "temporary_update_type": false
+ },
+ "document_type": "product_safety_alert_report_recall",
+ "first_published_at": "2026-12-17T15:08:41+00:00",
+ "links": {
+  "available_translations": []
+ },
+ "locale": "en",
+ "phase": "live",
+ "public_updated_at": "2026-12-17T15:08:41+00:00",
+ "publishing_app": "specialist-publisher",
+ "publishing_request_id": "21-1797520121.331-10.13.20.184-2393",
+ "publishing_scheduled_at": null,
+ "rendering_app": "frontend",
+ "scheduled_publishing_delay_seconds": null,
+ "schema_name": "specialist_document",
+ "title": "Product Recall: Yuchao Toy Soft Gun (2611-0207)",
+ "updated_at": "2026-12-17T15:08:41+00:00",
+ "withdrawn_notice": {}
+}

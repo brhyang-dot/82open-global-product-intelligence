@@ -104,7 +104,7 @@ const KO: P1Copy = {
   statsTitle: '세계 제품 리콜 통계',
   statsPageTitle: '세계 제품 리콜 통계 — 출처·위해유형·국가·공표 추이 | 82OPEN',
   statsDescription:
-    'EU Safety Gate·미국 CPSC·한국 제품안전정보센터가 공표한 제품 리콜을 82OPEN이 집계했습니다. 출처별·위해유형별·통지국·원산지·주요 브랜드와 공표 추이를 수치와 막대로 보여주고, 확인 기준일과 데이터의 한계를 함께 밝힙니다.',
+    'EU Safety Gate·미국 CPSC·미국 NHTSA·캐나다 보건부·영국 OPSS·한국 제품안전정보센터·국토교통부 자동차리콜센터·openFDA가 공표한 제품 리콜을 82OPEN이 집계했습니다. 제품군별·출처별·위해유형별·통지국·원산지·주요 브랜드와 공표 추이를 수치와 막대로 보여주고, 확인 기준일과 데이터의 한계를 함께 밝힙니다.',
   statsIntro:
     '이 숫자들은 82OPEN이 수집한 공식 공표 기록을 82OPEN이 직접 세어 만든 것입니다. 원문을 그대로 옮긴 것이 아니라 집계한 값이므로, 같은 데이터에서 이 페이지에만 있는 정보를 보실 수 있습니다. 모든 수치는 공표일 기준이며, 페이지 아래에 집계 기준일과 데이터의 한계를 적어 두었습니다.',
   statsTotal: '수집된 공식 공표',
@@ -113,10 +113,10 @@ const KO: P1Copy = {
   statsHazards: '위해유형 분포',
   statsHazardsNote:
     '한 레코드가 여러 위해유형을 함께 공표하면 각 유형에 모두 세었습니다. ‘Injuries’·‘Injury’, ‘Burn’·‘Burns’처럼 표기만 다른 값은 하나로 묶었습니다.',
-  statsHazardsUnstated: (n) => `${n}건은 원문에 위해유형이 기재되지 않았습니다(주로 한국 제품안전정보센터 공표).`,
-  statsCategories: '제품 분류 상위',
+  statsHazardsUnstated: (n) => `${n}건은 원문에 위해유형이 기재되지 않았습니다.`,
+  statsCategories: '제품군 분포 — 가격대 불문 실사용 분류',
   statsCategoriesNote:
-    'EU·미국 공표가 제시한 제품 분류입니다. 한국 공표는 제품 분류 대신 리콜 유형을 제공하므로 아래에 따로 세었습니다.',
+    '여덟 공표 기관이 저마다 다른 분류 체계를 쓰므로, 82OPEN이 원문의 분류·제품명·설명만으로 자동차·모빌리티, 가전·디지털, 생활·가정, 어린이·유아, 식품·의약·화장품, 산업·공구, 스포츠·레저·패션, 기타 8개 제품군에 하나씩 배정했습니다(규칙 기반 분류). 항목을 누르면 해당 제품군의 리콜 목록으로 이동합니다. 한국 공표의 리콜 유형은 아래에 따로 세었습니다.',
   statsRecallTypes: '한국 공표의 리콜 유형',
   statsRecallTypesNote:
     '한국 제품안전정보센터는 제품 분류 대신 "명령에 따른 리콜"·"자발적 리콜" 같은 유형을 공표합니다. 두 값을 한 표에 섞으면 없는 분류를 만드는 셈이라 나누어 표시합니다.',
@@ -145,7 +145,8 @@ const KO: P1Copy = {
   statsAsOf: '집계 기준',
   statsMethodTitle: '어떻게 세었나',
   statsMethod: [
-    '수집: EU Safety Gate, 미국 CPSC, 한국 제품안전정보센터(openFDA는 수집 중이나 현재 0건)가 공표한 리콜을 최근 공표분부터 매일 수집합니다.',
+    '수집: EU Safety Gate, 미국 CPSC, 미국 NHTSA(자동차·타이어·카시트·부품), 캐나다 보건부, 영국 OPSS, 한국 제품안전정보센터, 국토교통부 자동차리콜센터, openFDA(의료기기·식품)가 공표한 리콜을 최근 공표분부터 매일 수집합니다.',
+    '제품군: 공표 기관의 분류·제품명·설명을 규칙으로 8개 제품군에 배정합니다. 한 레코드는 하나의 제품군에만 속합니다.',
     '집계: 원문 레코드를 그대로 세지 않고, 위해유형·국가·분류 표기를 정규화해 같은 값을 하나로 묶었습니다. 한 레코드가 여러 위해유형을 가지면 각 유형에 한 번씩 셉니다.',
     '갱신: 이 페이지는 요청 시점에 수집된 레코드로 계산하며, 원문 공표가 추가되면 다음 요청부터 반영됩니다.',
     '원문: 각 수치에서 리콜 목록으로 이동해 근거 레코드와 공표 기관 원문 링크를 직접 확인하실 수 있습니다.',
@@ -232,7 +233,7 @@ const EN: P1Copy = {
   statsTitle: 'Global product recall statistics',
   statsPageTitle: 'Global product recall statistics — sources, hazards, countries and trend | 82OPEN',
   statsDescription:
-    '82OPEN counts the product recalls published by the EU Safety Gate, the US CPSC and Korea’s product safety centre: by source, hazard, notifying country, country of origin, brand and publication date, with the counting date and the limits of the data stated on the page.',
+    '82OPEN counts the product recalls published by the EU Safety Gate, US CPSC, US NHTSA, Health Canada, UK OPSS, Korea’s product safety centre, Korea’s auto recall centre and openFDA: by product group, source, hazard, notifying country, country of origin, brand and publication date, with the counting date and the limits of the data stated on the page.',
   statsIntro:
     'These numbers are counted by 82OPEN from the official notices it has collected — not copied from the source feed, but added up here. That is what makes this page carry information the source list does not. Everything is counted by publication date, and the counting date and the limits of the data are stated below.',
   statsTotal: 'Official notices collected',
@@ -241,10 +242,10 @@ const EN: P1Copy = {
   statsHazards: 'Hazard distribution',
   statsHazardsNote:
     'A notice that publishes several hazards is counted once under each. Spellings of the same hazard ("Injuries"/"Injury", "Burn"/"Burns") are merged.',
-  statsHazardsUnstated: (n) => `${n} notices state no hazard word in the source (mostly Korea’s product safety centre).`,
-  statsCategories: 'Product categories (top)',
+  statsHazardsUnstated: (n) => `${n} notices state no hazard word in the source.`,
+  statsCategories: 'Product groups — everyday essentials at any price point',
   statsCategoriesNote:
-    'The product category the EU and US notices publish. Korean notices publish a recall type instead, counted separately below.',
+    'The eight authorities each use their own taxonomy, so 82OPEN assigns every record to one of eight product groups — automotive & mobility, appliances & electronics, home & living, children & baby, food, drugs & cosmetics, industrial & tools, sports, leisure & fashion, other — from the published category, product name and description alone (rule-based). Selecting a row opens that group’s recall list. The Korean recall type is still counted separately below.',
   statsRecallTypes: 'Recall types published by Korea',
   statsRecallTypesNote:
     'Korea’s product safety centre publishes "recall ordered by the authority" or "voluntary recall" where the EU and US publish a product category. Mixing the two would invent a category, so they are shown apart.',
@@ -271,7 +272,8 @@ const EN: P1Copy = {
   statsAsOf: 'Counted at',
   statsMethodTitle: 'How these numbers are made',
   statsMethod: [
-    'Collection: recalls published by the EU Safety Gate, the US CPSC and Korea’s product safety centre (openFDA is wired but currently has no records), collected daily from the most recent publications.',
+    'Collection: recalls published by the EU Safety Gate, US CPSC, US NHTSA (vehicles, tires, car seats, equipment), Health Canada, UK OPSS, Korea’s product safety centre, Korea’s auto recall centre and openFDA (medical devices, food), collected daily from the most recent publications.',
+    'Product group: the published category, product name and description are mapped to one of eight groups by rule. Each record belongs to one group only.',
     'Counting: hazard, country and category spellings are normalized before counting, so one value is one row. A notice with several hazards is counted once under each.',
     'Updates: the page is computed from the records held when it is requested; a newly published notice appears on the next request.',
     'Sources: every figure links to the alert list, where the underlying record and the authority’s original notice are one click away.',
