@@ -160,10 +160,14 @@ export function recallTagChips(record: RecallTagInput, lang: 'ko' | 'en' | 'ja' 
   const ko = lang === 'ko';
   const chips: RecallTagChip[] = [];
   const seen = new Set<string>();
+  const seenLabels = new Set<string>();
   const add = (chip: RecallTagChip) => {
     const id = `${chip.kind}:${chip.key.toLowerCase()}`;
-    if (seen.has(id)) return;
+    const label = chip.label.trim().toLowerCase();
+    // The same word reached twice (hazard "화재" and keyword "화재") is one chip.
+    if (seen.has(id) || (seenLabels.has(label) && chip.kind !== 'number')) return;
     seen.add(id);
+    seenLabels.add(label);
     chips.push(chip);
   };
 
