@@ -62,6 +62,8 @@ export interface PageMeta {
   robots: string;
   ogType: 'website' | 'article';
   image?: string;
+  /** Search tags for `<meta name="keywords">` (recall pages). */
+  keywords?: string[];
   jsonLd: Array<Record<string, unknown>>;
   noscriptHtml: string;
 }
@@ -803,6 +805,9 @@ export function renderHeadTags(meta: PageMeta, origin: string): string {
     `<title>${escapeHtml(meta.title)}</title>`,
     `<meta name="title" content="${escapeHtml(meta.title)}" />`,
     `<meta name="description" content="${escapeHtml(meta.description)}" />`,
+    meta.keywords && meta.keywords.length
+      ? `<meta name="keywords" content="${escapeHtml(meta.keywords.join(', '))}" />`
+      : '',
     `<meta name="robots" content="${escapeHtml(meta.robots)}" />`,
     `<meta name="rights" content="${escapeHtml(
       `Metadata &amp; summaries ${LICENCE_NAME}; original manuals remain with their manufacturers.`

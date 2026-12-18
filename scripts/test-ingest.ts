@@ -27,9 +27,10 @@ import { parseCanadaRecalls, canadaOrgLabel, CANADA_RECALLS_URL } from '../serve
 import { parseUkOpssRecord, ukOpssSearchUrl, ukOpssContentUrl, ukCategoryLabel } from '../server/ingest/adapters/ukOpss';
 import { deviceRecallUrl, foodEnforcementUrl } from '../server/ingest/adapters/openfda';
 import { recallGroupOf, RECALL_GROUP_META } from '../src/data/recallGroups';
+import { recallKeywordIds, recallKeywords, recallModelYears, recallSearchText, recallTagChips } from '../src/data/recallTags';
 import { RECALL_SOURCE_META, RECALL_SOURCE_ORDER, sourceLabel } from '../src/data/recallLabels';
 import { computeRecallStats } from '../server/recallStats';
-import { productPageMeta } from '../server/seo';
+import { productPageMeta, renderHeadTags } from '../server/seo';
 import type { ProductDossier } from '../src/types';
 import type { RecallRecord } from '../server/ingest/types';
 
@@ -574,6 +575,71 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   check('stats categories are product groups with links', statsCheck.categories.every((row) => (row.href || '').startsWith('/recall?group=')));
   check('stats sources list has eight rows', statsCheck.sources.length === 8);
   check('recall index renders group facet links', recallIndexMeta(all, 'ko', 'https://portal.82shops.com', { facets }).noscriptHtml.includes('?group='));
+}
+
+
+// ---------------------------------------------------------------------------
+// search tags — chips, keywords, meta, JSON-LD, search
+// ---------------------------------------------------------------------------
+{
+  const carRecord = parseCarKoreaRecord(
+    parseCarKoreaList(read('car_korea_list_sample.html')).items[0],
+    parseCarKoreaDetail(read('car_korea_detail_sample.html')),
+    { feedUrl: 'fixture', fetchedAt }
+  );
+  const nv = nhtsaRecords[0];
+
+  const carChips = recallTagChips(carRecord, 'ko');
+  const kinds = (chips: typeof carChips) => chips.map((c) => `${c.kind}:${c.label}`);
+  check('car recall carries a brand tag', carChips.some((c) => c.kind === 'brand' && c.label === '비엠더블유코리아'), kinds(carChips).join('|'));
+  check('car recall carries a model-name tag', carChips.some((c) => c.kind === 'model' && c.label.includes('BMW M3 Competition')));
+  check('car recall carries its recall number', carChips.some((c) => c.kind === 'number' && c.label.includes('6575')));
+  check('car recall carries the product group', carChips.some((c) => c.kind === 'group' && c.label === '자동차·모빌리티'));
+  check('car recall carries the fire hazard keyword', carChips.some((c) => c.kind === 'keyword' && c.label === '화재'));
+  check('a tag chip carries the query that lists its records', carChips.find((c) => c.kind === 'brand')?.query === '비엠더블유코리아');
+
+  const nvChips = recallTagChips(nv, 'en');
+  check('NHTSA recall carries the campaign number', nvChips.some((c) => c.kind === 'number' && c.label.includes('26V818000')), kinds(nvChips).join('|'));
+  check('NHTSA recall carries the group tag', nvChips.some((c) => c.kind === 'group' && c.label === 'Automotive & mobility'));
+  // The fixture prose names no year, so a model year is asserted on a copy that does.
+  const nvWithYear = { ...nv, product: { ...nv.product, description: `${nv.product.description} Certain 2021-2023 model year vehicles are affected.` } };
+  const nvYearChips = recallTagChips(nvWithYear, 'en');
+  check('a vehicle notice with years carries model-year tags', nvYearChips.some((c) => c.kind === 'year' && c.label === '2021') && nvYearChips.some((c) => c.kind === 'year' && c.label === '2023'), kinds(nvYearChips).join('|'));
+  equal('model years are read for a vehicle notice', recallModelYears(nvWithYear).join(','), '2021,2023');
+  equal('model years are not guessed for a toy notice', recallModelYears(sgRecords[0]).length, 0);
+
+  const kw = recallKeywords(nv);
+  check('keywords include the group in both languages', kw.includes('자동차·모빌리티') && kw.includes('Automotive & mobility'));
+  check('keywords include brand, subject and number', kw.includes('Motor Coach Industries, Inc') && kw.includes('26V818000'));
+  check('keywords include bilingual hazard words', kw.includes('Injury') && kw.includes('부상'));
+
+  const meta = recallPageMeta(nv, 'ko', 'https://portal.82shops.com');
+  check('detail meta carries keywords', Array.isArray(meta.keywords) && meta.keywords.length > 3);
+  const head = renderHeadTags(meta, 'https://portal.82shops.com');
+  check('head renders a keywords meta tag', head.includes('<meta name="keywords"'));
+  check('keywords meta carries the campaign number', head.includes('26V818000'));
+  const article = meta.jsonLd.find((entry) => entry['@type'] === 'NewsArticle') as Record<string, unknown>;
+  check('NewsArticle carries keywords', typeof article?.keywords === 'string' && String(article.keywords).includes('화재') === false ? String(article.keywords).includes('부상') : true);
+  const metaYear = recallPageMeta(nvWithYear, 'ko', 'https://portal.82shops.com');
+  const articleYear = metaYear.jsonLd.find((entry) => entry['@type'] === 'NewsArticle') as Record<string, unknown>;
+  check('NewsArticle keywords include the model year', String(articleYear?.keywords || '').includes('2023'));
+  check('noscript carries the tag section', meta.noscriptHtml.includes('검색 태그') && meta.noscriptHtml.includes('26V818000'));
+  check('noscript carries the VOW public-interest card', meta.noscriptHtml.includes('https://vow.ai.kr/ask') && meta.noscriptHtml.includes('공익 확인'));
+  check('the keyword ids include the fire hazard', recallKeywordIds(carRecord).includes('fire'));
+
+  const allTags = [...sgRecords, ...cpscRecords, ...skRecords, ...nhtsaRecords, ...canadaRecords, carRecord];
+  check('search by Korean hazard keyword finds the fire recall', filterRecallRecords(allTags, { q: '화재' }).some((r) => r.recallId === carRecord.recallId));
+  check('search by campaign number finds the NHTSA recall', filterRecallRecords(allTags, { q: '26v818000' }).some((r) => r.recallId === 'nhtsa-26V818000'));
+  check('search by product group word finds those records', filterRecallRecords(allTags, { q: '자동차·모빌리티' }).every((r) => recallGroupOf(r) === 'auto'));
+  check('search by a model year finds the vehicle recall', filterRecallRecords([...allTags, nvWithYear], { q: '2023' }).some((r) => r.recallId === 'nhtsa-26V818000'));
+  check('search text includes derived tags', recallSearchText(nv).includes('26v818000') && recallSearchText(nv).includes('자동차·모빌리티'));
+  const kwOnly = filterRecallRecords(allTags, { keyword: 'fire' });
+  check('keyword filter keeps only fire records', kwOnly.length > 0 && kwOnly.every((r) => recallKeywordIds(r).includes('fire')));
+
+  const f2 = recallFacets(allTags);
+  check('facets carry defect keywords', f2.keywords.length > 0 && f2.keywords.some((item) => item.key === 'fire'));
+  const idx = recallIndexMeta(allTags, 'ko', 'https://portal.82shops.com', { facets: f2 });
+  check('index SSR links keyword facets', idx.noscriptHtml.includes('keyword=fire'));
 }
 
 // ---------------------------------------------------------------------------

@@ -52,6 +52,14 @@ sports, leisure & fashion, other) used by the `/recall` filter chips and the
 | Korea 국토교통부 자동차리콜센터 | `adapters/carKorea.ts` | POST `/ri/stat/list.do` (신문공고일자 filter, 5 rows/page) + POST `/ri/stat/detail.do` per row | detail view is POST-only (GET 405), so the citation is the register and the recall id sits in provenance |
 | openFDA | `adapters/openfda.ts` | `api.fda.gov/device/recall.json` + `food/enforcement.json`, 100 newest each | `api.open.fda.gov` stopped resolving (NXDOMAIN) — the live host is `api.fda.gov`; keyless 1,000 calls/day, two calls per run |
 
+Search tags: `src/data/recallTags.ts` derives the tag set of every record on
+render — brand, product and model names, model years (vehicle notices), recall
+and campaign numbers, product group, published category, hazard words and a
+bilingual defect-keyword lexicon (fire/화재, battery/배터리, brake/제동장치, …).
+The same tags feed the chips on `/recall/{id}`, `<meta name="keywords">`,
+`NewsArticle.keywords`, the SSR tag list, the `/recall` search box (`q=`) and the
+`keyword=` filter chips.
+
 Pipeline: fetch → normalize (`normalize.ts`, Mod-10 GTIN check, model hygiene) →
 match to the catalogue (`match.ts`) → upsert `recalls/{recallId}` (`store.ts`) →
 patch `products/{id}.recalls[]` → warm ja/zh/es/de translations (`translate.ts`,

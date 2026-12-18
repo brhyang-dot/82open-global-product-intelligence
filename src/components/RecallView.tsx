@@ -21,6 +21,8 @@ import type { AppView, UILanguage } from '../types';
 import { RECALL_COPY, RECALL_SOURCE_LABEL } from '../data/recallCopy';
 import { labelIn, RECALL_SOURCE_ORDER, sourceLabel } from '../data/recallLabels';
 import { recallGroupLabel, recallGroupOf } from '../data/recallGroups';
+import { recallKeywordLabel, recallTagChips } from '../data/recallTags';
+import { hazardKey, hazardLabel } from '../data/recallLabels';
 import { recallKey } from '../router';
 import RecallSectionNav from './RecallSectionNav';
 
@@ -81,11 +83,12 @@ interface PageParams {
   source: string;
   risk: string;
   group: string;
+  keyword: string;
   page: number;
 }
 
 function readPageParams(): PageParams {
-  if (typeof window === 'undefined') return { q: '', source: '', risk: '', group: '', page: 1 };
+  if (typeof window === 'undefined') return { q: '', source: '', risk: '', group: '', keyword: '', page: 1 };
   const params = new URLSearchParams(window.location.search);
   const page = Number(params.get('page'));
   return {
@@ -93,6 +96,7 @@ function readPageParams(): PageParams {
     source: params.get('source') || '',
     risk: params.get('risk') || '',
     group: params.get('group') || '',
+    keyword: params.get('keyword') || '',
     page: Number.isFinite(page) && page > 0 ? Math.floor(page) : 1,
   };
 }
@@ -108,6 +112,7 @@ function writePageParams(next: PageParams): void {
   put('source', next.source);
   put('risk', next.risk);
   put('group', next.group);
+  put('keyword', next.keyword);
   put('page', next.page > 1 ? String(next.page) : '');
   window.history.replaceState({}, '', `${url.pathname}${url.search}`);
 }
@@ -122,6 +127,7 @@ interface RecallFacetsState {
   sources: FacetItem[];
   risks: FacetItem[];
   groups: FacetItem[];
+  keywords: FacetItem[];
 }
 
 function localized(record: RecallRecordView, lang: UILanguage): { title: string; summary: string; translated: boolean } {
@@ -199,6 +205,7 @@ export default function RecallView({
   const [source, setSource] = useState(() => readPageParams().source);
   const [risk, setRisk] = useState(() => readPageParams().risk);
   const [group, setGroup] = useState(() => readPageParams().group);
+  const [keyword, setKeyword] = useState(() => readPageParams().keyword);
   const [page, setPage] = useState(() => readPageParams().page);
   const [total, setTotal] = useState(0);
   const [grandTotal, setGrandTotal] = useState(0);
@@ -214,6 +221,7 @@ export default function RecallView({
       setSource(next.source);
       setRisk(next.risk);
       setGroup(next.group);
+      setKeyword(next.keyword);
       setPage(next.page);
     };
     window.addEventListener('popstate', onPop);
@@ -226,6 +234,7 @@ export default function RecallView({
       source: next.source ?? source,
       risk: next.risk ?? risk,
       group: next.group ?? group,
+      keyword: next.keyword ?? keyword,
       page: next.page ?? 1,
     };
     writePageParams(merged);
@@ -242,6 +251,7 @@ export default function RecallView({
     setSource(next.source);
     setRisk(next.risk);
     setGroup(next.group);
+    setKeyword(next.keyword);
   }, [recallId]);
 
   // Index / hub list
@@ -258,6 +268,7 @@ export default function RecallView({
     if (source) params.set('source', source);
     if (risk) params.set('risk', risk);
     if (group) params.set('group', group);
+    if (keyword) params.set('keyword', keyword);
     if (hub) params.set(hub.kind, hub.key);
     fetch(`/api/recalls?${params.toString()}`, { signal: controller.signal })
       .then(async (res) => {
@@ -277,7 +288,12 @@ export default function RecallView({
         );
         setFacets(
           body.facets
-            ? { sources: body.facets.sources || [], risks: body.facets.risks || [], groups: body.facets.groups || [] }
+            ? {
+                sources: body.facets.sources || [],
+                risks: body.facets.risks || [],
+                groups: body.facets.groups || [],
+                keywords: body.facets.keywords || [],
+              }
             : null
         );
       })
@@ -286,7 +302,7 @@ export default function RecallView({
       })
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, [recallId, hub, activeQuery, source, risk, group, page]);
+  }, [recallId, hub, activeQuery, source, risk, group, keyword, page]);
 
   // One record
   useEffect(() => {
@@ -355,6 +371,7 @@ export default function RecallView({
       [copy.categoryLabel, detail.product.categorySource],
       [copy.groupLabel, labelIn(recallGroupLabel(recallGroupOf(detail)), lang)],
     ];
+    const detailTags = recallTagChips(detail, lang);
 
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-5">
@@ -438,6 +455,31 @@ export default function RecallView({
           </div>
         </section>
 
+        {detailTags.length ? (
+          <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-2">
+            <h2 className="text-sm font-bold text-slate-900">{copy.tagsTitle}</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {detailTags.map((tag) => {
+                const href = tag.query
+                  ? `/recall?q=${encodeURIComponent(tag.query)}`
+                  : undefined;
+                const className =
+                  'inline-flex items-center text-[11px] px-2 py-0.5 rounded-full border border-slate-200 bg-slate-50 text-slate-700';
+                return href ? (
+                  <a key={`${tag.kind}:${tag.key}`} href={href} className={`${className} hover:border-blue-300 hover:text-blue-800`}>
+                    <span className="text-slate-400 mr-1">{tag.kind === 'hazard' || tag.kind === 'keyword' ? '#' : ''}</span>
+                    {tag.label}
+                  </a>
+                ) : (
+                  <span key={`${tag.kind}:${tag.key}`} className={className}>
+                    {tag.label}
+                  </span>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
         <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-2">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <FileWarning size={14} className="text-rose-600" /> {copy.hazardTitle}
@@ -499,6 +541,19 @@ export default function RecallView({
             </div>
           ) : null}
         </section>
+
+        <aside className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1.5">
+          <h2 className="text-xs font-semibold text-slate-800">{copy.vowTitle}</h2>
+          <p className="text-xs text-slate-600 leading-relaxed">{copy.vowBody}</p>
+          <a
+            href="https://vow.ai.kr/ask"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
+          >
+            {copy.vowLink} <ExternalLink size={11} />
+          </a>
+        </aside>
 
         <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
           <h2 className="text-sm font-bold text-slate-900">{copy.faqTitle}</h2>
@@ -624,6 +679,40 @@ export default function RecallView({
                 })}
             </div>
           ) : null}
+          {facets.keywords.length > 1 ? (
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={copy.tagsTitle}>
+              {keyword ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKeyword('');
+                    setPage(1);
+                    updateParams({ keyword: '', page: 1 });
+                  }}
+                  className="text-[11px] px-2 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-slate-400 cursor-pointer"
+                >
+                  × {labelIn(recallKeywordLabel(keyword), lang)}
+                </button>
+              ) : null}
+              {facets.keywords
+                .filter((item) => item.key !== keyword && item.count > 0)
+                .slice(0, 10)
+                .map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setKeyword(item.key);
+                      setPage(1);
+                      updateParams({ keyword: item.key, page: 1 });
+                    }}
+                    className="text-[11px] px-2 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:text-blue-800 cursor-pointer"
+                  >
+                    #{labelIn(recallKeywordLabel(item.key), lang)} ({item.count})
+                  </button>
+                ))}
+            </div>
+          ) : null}
           {facets.sources.length > 1 || facets.risks.length > 1 ? (
             <div className="flex flex-wrap gap-1.5">
               {source ? (
@@ -666,7 +755,7 @@ export default function RecallView({
                   }}
                   className="text-[11px] px-2 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-slate-400 cursor-pointer"
                 >
-                  × {risk}
+                  × {labelIn(hazardLabel(hazardKey(risk) || risk, risk), lang)}
                 </button>
               ) : null}
               {facets.risks
@@ -683,7 +772,7 @@ export default function RecallView({
                     }}
                     className="text-[11px] px-2 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:text-blue-800 cursor-pointer"
                   >
-                    {item.label} ({item.count})
+                    {labelIn(hazardLabel(hazardKey(item.key) || item.key, item.key), lang)} ({item.count})
                   </button>
                 ))}
             </div>

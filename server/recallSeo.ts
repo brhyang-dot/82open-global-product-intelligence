@@ -23,6 +23,13 @@ import { SITE_NAME, SITE_ORIGIN, LICENCE_SCOPE } from '../src/data/siteConfig';
 import { p1Copy } from '../src/data/portalP1Copy';
 import { recallGroupLabel, recallGroupOf } from '../src/data/recallGroups';
 import { labelIn } from '../src/data/recallLabels';
+import {
+  recallKeywordIds,
+  recallKeywordLabel,
+  recallKeywords,
+  recallSearchText,
+  recallTagChips,
+} from '../src/data/recallTags';
 import type { ProductRecallSummary } from './ingest/store';
 
 const LANGUAGE_LABEL: Record<UILanguage, string> = {
@@ -50,6 +57,8 @@ export interface RecallFilter {
   category?: string;
   /** One of the eight cross-source product groups (see recallGroups.ts). */
   group?: string;
+  /** A defect keyword id from recallTags.ts (fire, battery, braking, …). */
+  keyword?: string;
   country?: string;
   productId?: string;
   year?: string;
@@ -61,6 +70,7 @@ export function filterRecallRecords(records: RecallRecord[], filter: RecallFilte
   const q = (filter.q || '').trim().toLowerCase();
   if (filter.source) out = out.filter((record) => record.source === filter.source);
   if (filter.group) out = out.filter((record) => recallGroupOf(record) === filter.group);
+  if (filter.keyword) out = out.filter((record) => recallKeywordIds(record).includes(filter.keyword as string));
   if (filter.brand) out = out.filter((record) => slugKey(record.product.brand || '') === slugKey(filter.brand as string));
   if (filter.model) {
     const wanted = filter.model.trim().toUpperCase();
@@ -95,22 +105,10 @@ export function filterRecallRecords(records: RecallRecord[], filter: RecallFilte
     out = out.filter((record) => (record.product.barcode || '').replace(/\D/g, '') === digits);
   }
   if (q) {
-    out = out.filter((record) =>
-      [
-        record.title,
-        record.summary,
-        record.product.name,
-        record.product.nameOriginal || '',
-        record.product.brand || '',
-        record.product.model || '',
-        ...(record.product.models || []),
-        record.product.barcode || '',
-        record.sourceRecordId,
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(q)
-    );
+    // recallSearchText adds the derived tags (brand, models, model year, campaign
+    // number, product group, hazard words and bilingual defect keywords) on top
+    // of the published text, so "화재", "제동장치" or "2026" find their records.
+    out = out.filter((record) => recallSearchText(record).includes(q));
   }
   return out;
 }
@@ -126,6 +124,8 @@ export interface RecallFacets {
   risks: RecallFacetItem[];
   /** Cross-source product groups, in English — callers localise by key. */
   groups: RecallFacetItem[];
+  /** Defect keywords (fire, battery, braking, …), in English — localise by key. */
+  keywords: RecallFacetItem[];
   countries: RecallFacetItem[];
   years: RecallFacetItem[];
   brands: RecallFacetItem[];
@@ -152,18 +152,23 @@ export function recallFacets(records: RecallRecord[]): RecallFacets {
 
   const riskCounts = new Map<string, number>();
   const groupCounts = new Map<string, number>();
+  const keywordCounts = new Map<string, number>();
   for (const record of records) {
     for (const risk of new Set(record.hazard.riskTypes)) {
       riskCounts.set(risk, (riskCounts.get(risk) || 0) + 1);
     }
     const group = recallGroupOf(record);
     groupCounts.set(group, (groupCounts.get(group) || 0) + 1);
+    for (const keywordId of recallKeywordIds(record)) {
+      keywordCounts.set(keywordId, (keywordCounts.get(keywordId) || 0) + 1);
+    }
   }
 
   return {
     sources: toItems(countBy(records, (r) => r.source), 10, label),
     risks: toItems(riskCounts, 10),
     groups: toItems(groupCounts, 10, (key) => recallGroupLabel(key).en),
+    keywords: toItems(keywordCounts, 12, (key) => recallKeywordLabel(key).en),
     countries: toItems(countBy(records, (r) => r.notifyingCountry || r.jurisdiction), 10),
     years: toItems(countBy(records, (r) => r.publishedAt.slice(0, 4)), 10),
     brands: toItems(countBy(records, (r) => r.product.brand), 10),
@@ -242,7 +247,7 @@ const SOURCE_LABEL: Record<RecallRecord['source'], string> = {
   kr_car: '국토교통부 자동차리콜센터 (car.go.kr)',
 };
 
-function detailNoscript(record: RecallRecord, lang: UILanguage, origin: string): string {
+function detailNoscript(record: RecallRecord, lang: UILanguage, origin: string, tagListHtml = ''): string {
   const copy = RECALL_COPY[lang];
   const text = localizedRecall(record, lang);
   const canonicalPath = pathIn(lang, `/recall/${encodeURIComponent(record.recallId)}`);
@@ -293,6 +298,12 @@ function detailNoscript(record: RecallRecord, lang: UILanguage, origin: string):
       }
       <h2 style="font-size:17px;margin-top:22px">${escapeHtml(copy.sourceTitle)}</h2>
       <p><a href="${escapeHtml(record.sourceUrl)}" rel="nofollow noopener">${escapeHtml(record.sourceUrl)}</a></p>
+      ${tagListHtml}
+      <aside style="margin-top:22px;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6">
+        <strong>${escapeHtml(copy.vowTitle)}</strong><br/>${escapeHtml(copy.vowBody)}<br/><a href="https://vow.ai.kr/ask" rel="noopener" style="color:#1d4ed8">${escapeHtml(
+          copy.vowLink
+        )}</a>
+      </aside>
       <h2 style="font-size:17px;margin-top:22px">${escapeHtml(copy.faqTitle)}</h2>
       <ul>${faq}</ul>
       <p><a href="${escapeHtml(`${origin}${pathIn(lang, '/recall')}`)}">${escapeHtml(copy.indexLink)}</a>${
@@ -368,6 +379,25 @@ export function recallPageMeta(
   const productName = record.product.name || text.title;
   const title = clip(TITLE_TEMPLATE[lang](productName, record.product.model || ''), 115);
   const description = clip(DESCRIPTION_TEMPLATE[lang](record, text.summary), 300);
+  const keywords = recallKeywords(record);
+  const tagChips = recallTagChips(record, lang);
+  const tagIndexBase = `${origin}${pathIn(lang, '/recall')}`;
+  const tagListHtml = tagChips.length
+    ? `<section style="margin-top:22px"><h2 style="font-size:17px;margin:0 0 8px">${escapeHtml(
+        copy.tagsTitle
+      )}</h2><ul style="list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px">${tagChips
+        .map(
+          (chip) =>
+            `<li style="border:1px solid #cbd5e1;border-radius:999px;padding:2px 9px;font-size:12px">${
+              chip.query
+                ? `<a href="${escapeHtml(`${tagIndexBase}?q=${encodeURIComponent(chip.query)}`)}" style="color:#1d4ed8;text-decoration:none">${escapeHtml(
+                    chip.label
+                  )}</a>`
+                : escapeHtml(chip.label)
+            }</li>`
+        )
+        .join('')}</ul></section>`
+    : '';
 
   // The notice is an article about a recalled product, not a listing for it. A
   // Product entity here made Search Console report the page as an invalid product
@@ -410,6 +440,7 @@ export function recallPageMeta(
     },
     citation: [record.sourceUrl],
     isBasedOn: record.sourceUrl,
+    keywords: keywords.join(', '),
     publisher: {
       '@type': 'Organization',
       '@id': `${origin}/#organization`,
@@ -440,7 +471,7 @@ export function recallPageMeta(
     .join('');
 
   const noscriptHtml = `
-    ${detailNoscript(record, lang, origin)}
+    ${detailNoscript(record, lang, origin, tagListHtml)}
     ${
       relatedLinks
         ? `<div style="max-width:820px;margin:0 auto;padding:0 20px 32px;font-family:system-ui,sans-serif"><h2 style="font-size:17px">${escapeHtml(
@@ -458,6 +489,7 @@ export function recallPageMeta(
     robots: isIndexableLanguage(lang) ? 'index, follow, max-image-preview:large' : 'noindex, follow',
     ogType: 'article',
     image: record.product.images.find((img) => img.url.startsWith('https://'))?.url,
+    keywords,
     jsonLd: [articleLd, faqJsonLd(lang), breadcrumbLd],
     noscriptHtml,
   };
@@ -520,10 +552,15 @@ export function recallIndexMeta(
           label: labelIn(recallGroupLabel(item.key), lang),
         })),
         ...options.facets.sources.map((item) => ({ param: 'source', ...item })),
+        ...options.facets.keywords.map((item) => ({
+          param: 'keyword',
+          ...item,
+          label: labelIn(recallKeywordLabel(item.key), lang),
+        })),
         ...options.facets.risks.map((item) => ({ param: 'risk', ...item })),
       ]
         .filter((item) => item.count > 0 && item.key !== activeFacet[item.param])
-        .slice(0, 16)
+        .slice(0, 24)
         .map(
           (item) =>
             `<li><a href="${escapeHtml(
@@ -546,6 +583,16 @@ export function recallIndexMeta(
     .join(' ');
 
   const recordWord = lang === 'ko' ? '건' : 'alerts';
+  const keywordLang = lang === 'ko' ? 'ko' : 'en';
+  const indexKeywords = Array.from(
+    new Set([
+      ...(lang === 'ko'
+        ? ['제품 리콜', '리콜 조회', '자동차 리콜', '리콜 통계', '소비자 안전']
+        : ['product recall', 'recall search', 'vehicle recall', 'recall statistics', 'consumer safety']),
+      ...(options.facets?.groups || []).slice(0, 8).map((item) => recallGroupLabel(item.key)[keywordLang]),
+      ...(options.facets?.keywords || []).slice(0, 12).map((item) => recallKeywordLabel(item.key)[keywordLang]),
+    ])
+  ).slice(0, 30);
   const noscriptHtml = `
     <div style="max-width:820px;margin:0 auto;padding:32px 20px;font-family:system-ui,-apple-system,'Noto Sans KR',sans-serif;line-height:1.65;color:#0f172a">
       <p style="font-size:12px;color:#475569;margin:0 0 6px">${escapeHtml(SITE_NAME)} · ${escapeHtml(copy.eyebrow)}</p>
@@ -572,6 +619,7 @@ export function recallIndexMeta(
     alternates: recallAlternates(origin, '/recall'),
     robots: isIndexableLanguage(lang) ? 'index, follow, max-image-preview:large' : 'noindex, follow',
     ogType: 'website',
+    keywords: indexKeywords,
     jsonLd: [
       {
         '@context': 'https://schema.org',

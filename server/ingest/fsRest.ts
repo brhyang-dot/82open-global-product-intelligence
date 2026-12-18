@@ -150,45 +150,4 @@ export async function queryCollection(
   return out;
 }
 
-/**
- * Page through one collection in document-id order, continuing after the last
- * document name of the previous page (`startAfter`).
- *
- * Why not offset: the recall list was read with `orderBy publishedAt DESC,
- * offset N`. Hundreds of notices share a publication date (all five tiers of
- * one day's alerts), and across a 300-row offset boundary Firestore returned
- * some of those tied documents twice and skipped others (measured 2026-12-18:
- * 623 rows, 616 unique, 4 records missing from the list while still readable
- * by id). Document names are unique, so a cursor on the name cannot tie.
- */
-export async function queryCollectionAfterDocument(
-  token: string,
-  collection: string,
-  limit: number,
-  afterDocumentName?: string
-): Promise<Array<{ id: string; name: string; data: Record<string, unknown> }>> {
-  const structuredQuery: Record<string, unknown> = {
-    from: [{ collectionId: collection }],
-    limit,
-    orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
-  };
-  if (afterDocumentName) structuredQuery.startAfter = { values: [{ referenceValue: afterDocumentName }] };
-
-  const res = await fsFetch(`${REST_ROOT}:runQuery`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ structuredQuery }),
-  });
-  if (res.status !== 200 || !Array.isArray(res.body)) return [];
-  const out: Array<{ id: string; name: string; data: Record<string, unknown> }> = [];
-  for (const row of res.body as Array<{ document?: { name?: string; fields?: Record<string, unknown> } }>) {
-    const doc = row.document;
-    if (!doc?.name) continue;
-    const id = String(doc.name).split('/').pop() || '';
-    if (!id) continue;
-    out.push({ id, name: doc.name, data: decodeFields((doc.fields || {}) as Record<string, Record<string, unknown>>) });
-  }
-  return out;
-}
-
 export { encodeFields, decodeFields };

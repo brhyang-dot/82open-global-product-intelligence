@@ -18,7 +18,6 @@ import {
   getDocument,
   patchDocument,
   queryCollection,
-  queryCollectionAfterDocument,
   REST_ROOT,
   serviceToken,
 } from './fsRest';
@@ -208,16 +207,21 @@ export async function listAllRecallDocuments(
     return recallCache.rows;
   }
   const rows: Array<{ id: string; record: RecallRecord }> = [];
-  // Document-id cursor, then sort here: an offset over publishedAt skipped and
-  // repeated rows once a page boundary fell inside a day of tied dates.
-  let cursor: string | undefined;
-  while (rows.length < max) {
-    const page = await queryCollectionAfterDocument(token, RECALLS, pageSize, cursor);
+  // Page in document-id order (unique keys, so an offset cannot tie — an offset
+  // over publishedAt skipped and repeated rows once a page boundary fell inside
+  // a day of hundreds of tied dates), then sort newest-first here.
+  // (A startAfter cursor on __name__ returned an empty page from Firestore REST,
+  // measured 2026-12-18; an offset over the unique key is the reliable form.)
+  for (let offset = 0; offset < max; offset += pageSize) {
+    const page = await queryCollection(
+      token,
+      RECALLS,
+      pageSize,
+      { field: '__name__', direction: 'ASCENDING' },
+      offset
+    );
     rows.push(...page.map((row) => ({ id: row.id, record: normalizeStoredRecall(row.id, row.data) })));
     if (page.length < pageSize) break;
-    const last = page[page.length - 1].name;
-    if (!last || last === cursor) break;
-    cursor = last;
   }
   rows.sort(
     (a, b) =>

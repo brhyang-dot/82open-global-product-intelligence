@@ -23,6 +23,10 @@ export interface RecallCopy {
   batchLabel: string;
   categoryLabel: string;
   groupLabel: string;
+  tagsTitle: string;
+  vowTitle: string;
+  vowBody: string;
+  vowLink: string;
   hazardTitle: string;
   measuresTitle: string;
   consumerTitle: string;
@@ -75,6 +79,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     batchLabel: '배치·생산번호',
     categoryLabel: '공표 분류',
     groupLabel: '제품군',
+    tagsTitle: '검색 태그',
+    vowTitle: '공익 확인·제보 안내',
+    vowBody:
+      '이 제품·리콜의 국내 유통 경로, 공급망, 피해 사실에 대한 심층 확인이나 공익 제보가 필요하면 VOW 조사 데스크로 알려 주세요. 광고가 아니라 공익 목적의 안내입니다.',
+    vowLink: 'VOW 조사 데스크 (vow.ai.kr/ask) →',
     hazardTitle: '무엇이 위험한가',
     measuresTitle: '제조사·당국이 취한 조치',
     consumerTitle: '소비자가 할 일',
@@ -127,6 +136,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     batchLabel: 'Batch / production number',
     categoryLabel: 'Published category',
     groupLabel: 'Product group',
+    tagsTitle: 'Search tags',
+    vowTitle: 'Public-interest verification & tip-off',
+    vowBody:
+      'If you need a deeper check of how this product or recall circulated in Korea — its supply chain or reported harm — or want to file a public-interest tip, contact the VOW investigations desk. This is a public-interest notice, not an advertisement.',
+    vowLink: 'VOW investigations desk (vow.ai.kr/ask) →',
     hazardTitle: 'What the hazard is',
     measuresTitle: 'Measures taken by the company or authority',
     consumerTitle: 'What consumers should do',
@@ -179,6 +193,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     batchLabel: 'ロット・製造番号',
     categoryLabel: '公表区分',
     groupLabel: '製品グループ',
+    tagsTitle: '検索タグ',
+    vowTitle: '公益の確認・通報のご案内',
+    vowBody:
+      'この製品・リコールの韓国内での流通経路、サプライチェーン、被害の事実について詳しい確認や公益通報が必要な場合は、VOW 調査デスクまでお知らせください。広告ではなく公益目的のご案内です。',
+    vowLink: 'VOW 調査デスク (vow.ai.kr/ask) →',
     hazardTitle: '危険の内容',
     measuresTitle: '事業者・当局が取った措置',
     consumerTitle: '消費者がすべきこと',
@@ -231,6 +250,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     batchLabel: '批次 / 生产编号',
     categoryLabel: '公告分类',
     groupLabel: '产品类别',
+    tagsTitle: '搜索标签',
+    vowTitle: '公共利益核查与举报渠道',
+    vowBody:
+      '如需进一步核查该产品或召回在韩国国内的流通渠道、供应链及损害事实，或进行公共利益举报，请联系 VOW 调查台。这是公益性质的提示，并非广告。',
+    vowLink: 'VOW 调查台 (vow.ai.kr/ask) →',
     hazardTitle: '危害内容',
     measuresTitle: '企业或主管部门采取的措施',
     consumerTitle: '消费者应如何处理',
@@ -283,6 +307,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     batchLabel: 'Lote / número de producción',
     categoryLabel: 'Categoría publicada',
     groupLabel: 'Grupo de producto',
+    tagsTitle: 'Etiquetas de búsqueda',
+    vowTitle: 'Verificación y denuncia de interés público',
+    vowBody:
+      'Si necesita una comprobación más profunda de cómo circuló este producto o retirada en Corea —su cadena de suministro o los daños notificados— o desea presentar una denuncia de interés público, escriba al escritorio de investigaciones VOW. Es un aviso de interés público, no un anuncio.',
+    vowLink: 'Escritorio de investigaciones VOW (vow.ai.kr/ask) →',
     hazardTitle: 'Cuál es el riesgo',
     measuresTitle: 'Medidas adoptadas por la empresa o la autoridad',
     consumerTitle: 'Qué debe hacer el consumidor',
@@ -335,6 +364,11 @@ export const RECALL_COPY: Record<UILanguage, RecallCopy> = {
     batchLabel: 'Charge / Produktionsnummer',
     categoryLabel: 'Veröffentlichte Kategorie',
     groupLabel: 'Produktgruppe',
+    tagsTitle: 'Suchbegriffe',
+    vowTitle: 'Gemeinwohlorientierte Prüfung und Hinweis',
+    vowBody:
+      'Wenn Sie prüfen lassen möchten, wie dieses Produkt oder dieser Rückruf in Korea vertrieben wurde — Lieferkette oder gemeldete Schäden — oder einen Hinweis im öffentlichen Interesse geben möchten, wenden Sie sich an den VOW-Recherchedesk. Dies ist ein Hinweis im öffentlichen Interesse und keine Werbung.',
+    vowLink: 'VOW-Recherchedesk (vow.ai.kr/ask) →',
     hazardTitle: 'Worin die Gefahr besteht',
     measuresTitle: 'Maßnahmen des Unternehmens oder der Behörde',
     consumerTitle: 'Was Verbraucher tun sollten',
