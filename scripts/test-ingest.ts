@@ -12,7 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { parseEuSafetyGateXml, euSafetyGateUrl } from '../server/ingest/adapters/euSafetyGate';
-import { parseCpscRecords, cpscUrl } from '../server/ingest/adapters/cpsc';
+import { parseCpscRecords, cpscUrl, cpscConstructionUrl, CPSC_CONSTRUCTION_TERMS, CPSC_CONSTRUCTION_SINCE } from '../server/ingest/adapters/cpsc';
 import { parseDeviceRecalls, parseFoodEnforcement } from '../server/ingest/adapters/openfda';
 import { parseSafetyKoreaBoard, parseKoreanModels } from '../server/ingest/adapters/safetykorea';
 import { isMod10Gtin, normalizeModel, extractModelFromText, recallIdFor, parseSafetyGateMeasures, extractLegalBasis, displayModel, modelTokens, modelFieldValue } from '../server/ingest/normalize';
@@ -24,11 +24,12 @@ import { recallHubMeta, recallPageMeta, recallIndexMeta, recallSitemapEntries, s
 import { parseNhtsaRecords, nhtsaUrl } from '../server/ingest/adapters/nhtsa';
 import { parseCarKoreaList, parseCarKoreaDetail, parseCarKoreaRecord, cleanKoreanCompany } from '../server/ingest/adapters/carKorea';
 import { parseCanadaRecalls, canadaOrgLabel, CANADA_RECALLS_URL } from '../server/ingest/adapters/canadaRecalls';
-import { parseUkOpssRecord, ukOpssSearchUrl, ukOpssContentUrl, ukCategoryLabel } from '../server/ingest/adapters/ukOpss';
+import { parseUkOpssRecord, ukOpssSearchUrl, ukOpssContentUrl, ukCategoryLabel, ukOpssCategorySearchUrl, UK_CONSTRUCTION_CATEGORY } from '../server/ingest/adapters/ukOpss';
 import { deviceRecallUrl, foodEnforcementUrl } from '../server/ingest/adapters/openfda';
-import { recallGroupOf, RECALL_GROUP_META } from '../src/data/recallGroups';
-import { recallKeywordIds, recallKeywords, recallModelYears, recallSearchText, recallTagChips } from '../src/data/recallTags';
-import { RECALL_SOURCE_META, RECALL_SOURCE_ORDER, sourceLabel } from '../src/data/recallLabels';
+import { recallGroupOf, RECALL_GROUP_META, RECALL_GROUP_ORDER, type RecallGroupId } from '../src/data/recallGroups';
+import { recallKeywordIds, recallKeywordLabel, recallKeywords, recallModelYears, recallSearchText, recallTagChips } from '../src/data/recallTags';
+import { RECALL_SOURCE_META, RECALL_SOURCE_ORDER, sourceLabel, labelIn } from '../src/data/recallLabels';
+import { euSafetyGateWindows, EU_CONSTRUCTION_LOOKBACK_MONTHS } from '../server/ingest/adapters/euSafetyGate';
 import { computeRecallStats } from '../server/recallStats';
 import { productPageMeta, renderHeadTags } from '../server/seo';
 import type { ProductDossier } from '../src/types';
@@ -640,6 +641,234 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   check('facets carry defect keywords', f2.keywords.length > 0 && f2.keywords.some((item) => item.key === 'fire'));
   const idx = recallIndexMeta(allTags, 'ko', 'https://portal.82shops.com', { facets: f2 });
   check('index SSR links keyword facets', idx.noscriptHtml.includes('keyword=fire'));
+}
+
+// ---------------------------------------------------------------------------
+// Building & Construction axis (건축자재·설비)
+// ---------------------------------------------------------------------------
+{
+  type Draft = { source: string; title: string; summary?: string; product: { name: string; categorySource?: string; description?: string }; hazard?: { riskTypes?: string[]; danger?: string } };
+  const draft = (input: Draft): RecallRecord =>
+    ({
+      recallId: 'draft-1',
+      sourceRecordId: '1',
+      sourceUrl: 'https://example.org/1',
+      sourceLanguage: 'en',
+      publishedAt: '2026-12-01',
+      jurisdiction: 'US',
+      measures: [],
+      legalBasis: [],
+      status: 'open',
+      match: { key: 'none', value: '', confidence: 0, dossierId: null, state: 'unmatched' },
+      provenance: { fetchedAt, feedUrl: 'fixture' },
+      ...input,
+      summary: input.summary || '',
+      product: { images: [], ...input.product },
+      hazard: { riskTypes: [], danger: '', ...(input.hazard || {}) },
+    }) as unknown as RecallRecord;
+
+  // --- labels: nine groups, every label in six languages -------------------
+  equal('there are nine product groups now', RECALL_GROUP_ORDER.length, 9);
+  check('construction group exists', (RECALL_GROUP_ORDER as string[]).includes('construction'));
+  equal('construction label in Korean', RECALL_GROUP_META.construction.ko, '건축자재·설비');
+  equal('construction label in English', RECALL_GROUP_META.construction.en, 'Building & Construction');
+  check(
+    'every group label is translated in all six languages',
+    (Object.keys(RECALL_GROUP_META) as RecallGroupId[]).every((id) =>
+      ['ko', 'en', 'ja', 'zh', 'es', 'de'].every((lang) => Boolean((RECALL_GROUP_META[id] as unknown as Record<string, string>)[lang]))
+    )
+  );
+  equal('labelIn picks Japanese for the construction group', labelIn(RECALL_GROUP_META.construction, 'ja'), '建築資材・設備');
+  equal('labelIn picks German for the construction group', labelIn(RECALL_GROUP_META.construction, 'de'), 'Bau & Gebäudetechnik');
+  equal('labelIn falls back to English when a label has no translation', labelIn({ ko: '가', en: 'A' }, 'es'), 'A');
+
+  // --- classification rules ------------------------------------------------
+  const smokeDetector = draft({
+    source: 'eu_safety_gate',
+    title: 'Smoke detector model X',
+    product: { name: 'Smoke detector', categorySource: 'Construction products', description: 'White plastic smoke detector' },
+    hazard: { riskTypes: ['Fire'], danger: 'The product may fail to alert.' },
+  });
+  equal('EU Construction products category -> construction', recallGroupOf(smokeDetector), 'construction');
+  equal(
+    'EU Lifts category -> construction',
+    recallGroupOf(draft({ source: 'eu_safety_gate', title: 'Lift buffer (Acme) model ZDH-A-27', product: { name: 'Lift buffer', categorySource: 'Lifts' } })),
+    'construction'
+  );
+  equal(
+    'EU guardrail notice -> construction',
+    recallGroupOf(draft({ source: 'eu_safety_gate', title: 'Guardrail (SOGEM)', product: { name: 'Guardrail', categorySource: 'Other - Guardrail' } })),
+    'construction'
+  );
+  const repeater = draft({
+    source: 'eu_safety_gate',
+    title: 'Wi-Fi repeater (ALLTEQ) model AK-RP-100',
+    summary: 'Wi-Fi repeater. Risk: Electric shock. Due to insufficient insulation the metal parts may become live.',
+    product: { name: 'Wi-Fi repeater', categorySource: 'Communication and media equipment', description: 'Wi-Fi repeater with plastic housing.' },
+    hazard: { riskTypes: ['Electric shock'], danger: 'Due to insufficient insulation the metal parts of the product may become live.' },
+  });
+  check('"insufficient insulation" on a repeater is not a building material', recallGroupOf(repeater) !== 'construction', recallGroupOf(repeater));
+
+  const caBoiler = draft({
+    source: 'ca_recalls',
+    title: 'Residential Gas Boilers recalled due to impact, carbon monoxide poisoning and fire hazards',
+    product: { name: 'Residential Gas Boilers', categorySource: 'Consumer product safety · Household items' },
+  });
+  equal('Health Canada boiler filed under Household items -> construction', recallGroupOf(caBoiler), 'construction');
+  equal(
+    'Health Canada smoke alarm filed under Household items -> construction',
+    recallGroupOf(draft({ source: 'ca_recalls', title: 'Ariza Wi-Fi Photoelectric Smoke Alarm recalled due to potential failure to operate', product: { name: 'Ariza Wi-Fi Photoelectric Smoke Alarm', categorySource: 'Consumer product safety · Household items' } })),
+    'construction'
+  );
+  equal(
+    'a medical device with "cement" or "guardrails" stays health',
+    recallGroupOf(draft({ source: 'ca_recalls', title: 'StageOne and StageOne Select Bone Cement Spacer Molds', product: { name: 'StageOne Bone Cement Spacer Molds', categorySource: 'Medical devices · Medical devices' } })),
+    'health'
+  );
+  equal(
+    'a health product whose brand is Siding stays health',
+    recallGroupOf(draft({ source: 'ca_recalls', title: 'Siding 14 Brewing Company-Ethanol Sanitizer 80%', product: { name: 'Siding 14 Brewing Company-Ethanol Sanitizer 80%', categorySource: 'Drugs and health products · Natural health products' } })),
+    'health'
+  );
+  equal(
+    'a pool heat pump is not building equipment',
+    recallGroupOf(draft({ source: 'ca_recalls', title: 'SOLSTICE S85 and JACUZZI JA85/JAP85 pool heat pumps recalled due to fire hazard', product: { name: 'SOLSTICE S85 and JACUZZI JA85/JAP85 pool heat pumps', categorySource: 'Consumer product safety · Household items' } })),
+    'home'
+  );
+  equal(
+    'a bunk bed with ladders stays furniture',
+    recallGroupOf(draft({ source: 'us_cpsc', title: 'Hillsdale Furniture Recalls Flynn Twin Full Bunk Beds With Ladder Due to Entrapment Hazard', product: { name: 'Flynn Twin Full Bunk Beds With Ladders', categorySource: 'Bunk Beds' } })),
+    'home'
+  );
+  equal(
+    'a pool ladder stays leisure',
+    recallGroupOf(draft({ source: 'us_cpsc', title: 'VidaXL Recalls Ladders for Above-Ground Pools Due to Fall and Drowning Hazards', product: { name: 'VidaXL Steel Pool Ladders', categorySource: 'Pools' } })),
+    'leisure'
+  );
+  equal(
+    'a dock ladder is not a building ladder',
+    recallGroupOf(draft({ source: 'us_cpsc', title: 'Dock Edge Ladder recalled due to a laceration hazard', product: { name: 'Dock Edge Ladder', categorySource: 'Household items' } })),
+    'home'
+  );
+  const electricalPanel = draft({
+    source: 'us_cpsc',
+    title: 'Schneider Electric Recalls 1.4 Million Electrical Panels Due to Thermal Burn and Fire Hazards',
+    product: { name: 'Square D QO Plug-on-Neutral Load Centers, also known as Electrical Panels', categorySource: 'Electrical Panels' },
+    hazard: { riskTypes: ['Fire'], danger: 'The panel can overheat' },
+  });
+  equal('CPSC electrical panel -> construction', recallGroupOf(electricalPanel), 'construction');
+  equal(
+    'CPSC ceiling fan -> construction',
+    recallGroupOf(draft({ source: 'us_cpsc', title: 'King of Fans Recalls Hampton Bay Mara Ceiling Fans Due to Injury Hazard', product: { name: 'Hampton Bay 54-inch Mara Indoor/Outdoor Ceiling Fans', categorySource: '' } })),
+    'construction'
+  );
+  equal(
+    'CPSC attic stairway ladder -> construction',
+    recallGroupOf(draft({ source: 'us_cpsc', title: 'Louisville Ladder Recalls Attic Stairway Ladders Due to Fall Hazard', product: { name: 'Louisville, Featherlite, Lite & Century Attic Stairway Ladders', categorySource: 'Ladders & Accessories' } })),
+    'construction'
+  );
+  const fireSprinkler = draft({
+    source: 'us_cpsc',
+    title: 'Star Fire Sprinklers Recalled by Mealane',
+    product: { name: 'Star fire sprinklers', categorySource: 'Sprinklers (Fire)' },
+    hazard: { riskTypes: ['Fire'], danger: 'Sprinklers can fail to operate.' },
+  });
+  equal('CPSC fire sprinkler -> construction', recallGroupOf(fireSprinkler), 'construction');
+  const powerAdapter = draft({
+    source: 'us_cpsc',
+    title: 'Skylight Recalls Power Adapters Sold with Digital Photo Frames',
+    summary: 'The power adapter casing can break when plugged into an electrical outlet, exposing its metal prongs.',
+    product: { name: 'Series I power adapters for Skylight digital photo frames', categorySource: '' },
+    hazard: { riskTypes: ['Electric shock'], danger: 'plugged into an electrical outlet' },
+  });
+  equal('a power adapter "plugged into an electrical outlet" stays electronics', recallGroupOf(powerAdapter), 'electronics');
+  equal(
+    'UK OPSS construction-products notice -> construction',
+    recallGroupOf(draft({ source: 'uk_opss', title: 'Product Safety Report: Kingsway SOLO FD30S and FD60S Single Action Doorsets (2611-0072)', product: { name: 'Kingsway SOLO FD30S and FD60S Single Action Doorsets', categorySource: 'Construction products' } })),
+    'construction'
+  );
+  equal(
+    'UK OPSS telescopic ladder filed under Hand tools -> construction',
+    recallGroupOf(draft({ source: 'uk_opss', title: 'Product Recall: Nestling 3.2M Telescopic Ladder sold via Amazon (2612-0027)', product: { name: 'Nestling 3.2M Telescopic Ladder sold via Amazon', categorySource: 'Hand tools' } })),
+    'construction'
+  );
+  equal(
+    'Korean plug and socket notice -> construction',
+    recallGroupOf(draft({ source: 'kr_safetykorea', title: '플러그 및 콘센트(전기설비용 부속품 및 연결부품)', product: { name: '플러그 및 콘센트(전기설비용 부속품 및 연결부품)', categorySource: '명령에따른리콜' }, hazard: { riskTypes: [], danger: '감전 위험' } })),
+    'construction'
+  );
+  equal('ukCategoryLabel names the construction category', ukCategoryLabel('construction-products'), 'Construction products');
+
+  // --- search tags -------------------------------------------------------
+  check('a construction recall carries the building-materials tag', recallKeywordIds(smokeDetector).includes('building-materials'));
+  check('a smoke detector carries the fire-safety tag', recallKeywordIds(smokeDetector).includes('fire-safety'));
+  check('an electrical panel carries the electrical-panel tag', recallKeywordIds(electricalPanel).includes('electrical-panel'));
+  check('a fire sprinkler carries the sprinkler tag', recallKeywordIds(fireSprinkler).includes('sprinkler'));
+  check('a boiler carries the boiler tag', recallKeywordIds(caBoiler).includes('boiler'));
+  const buildingMaterialsRecord = draft({
+    source: 'eu_safety_gate',
+    title: 'Insulation material (Acme) model IM-10',
+    product: { name: 'Insulation material', categorySource: 'Construction products', description: 'Thermal insulation material for cavity insulation and façade cladding on gypsum board and plumbing pipes.' },
+  });
+  const bmKw = recallKeywordIds(buildingMaterialsRecord);
+  check('insulation text carries the insulation tag', bmKw.includes('insulation'), bmKw.join(','));
+  check('façade/cladding text carries the cladding tag', bmKw.includes('cladding'), bmKw.join(','));
+  check('gypsum board text carries the gypsum-board tag', bmKw.includes('gypsum-board'), bmKw.join(','));
+  check('plumbing text carries the plumbing tag', bmKw.includes('plumbing'), bmKw.join(','));
+  equal('construction keyword labels are bilingual', [recallKeywordLabel('electrical-panel').ko, recallKeywordLabel('electrical-panel').en], ['분전반', 'electrical panel']);
+  equal('sprinkler keyword label', recallKeywordLabel('sprinkler').ko, '스프링클러');
+  equal('fire-safety keyword label', recallKeywordLabel('fire-safety').ko, '화재감지기');
+
+  // --- chips, search, facets, stats, SSR ---------------------------------
+  const chipsKo = recallTagChips(smokeDetector, 'ko');
+  check('a construction recall carries the 건축자재·설비 group chip', chipsKo.some((c) => c.kind === 'group' && c.label === '건축자재·설비'), chipsKo.map((c) => c.label).join('|'));
+  const chipsJa = recallTagChips(smokeDetector, 'ja');
+  check('the group chip is localised in Japanese', chipsJa.some((c) => c.kind === 'group' && c.label === '建築資材・設備'), chipsJa.map((c) => c.label).join('|'));
+  check('search by the Korean group name finds the construction record', filterRecallRecords([smokeDetector, sgRecords[0], cpscRecords[0]], { q: '건축자재·설비' }).some((r) => r.recallId === smokeDetector.recallId));
+  check('search by the English group name finds the construction record', filterRecallRecords([smokeDetector, sgRecords[0]], { q: 'building & construction' }).some((r) => r.recallId === smokeDetector.recallId));
+  const constructionOnly = filterRecallRecords([smokeDetector, sgRecords[0], cpscRecords[0]], { group: 'construction' });
+  check('group=construction filter keeps only construction records', constructionOnly.length === 1 && constructionOnly[0].recallId === smokeDetector.recallId);
+  const keywordFilter = filterRecallRecords([smokeDetector, electricalPanel, sgRecords[0]], { keyword: 'fire-safety' });
+  check('keyword=fire-safety filter keeps the smoke detector', keywordFilter.length === 1 && keywordFilter[0].recallId === smokeDetector.recallId);
+  const keywordElectrical = filterRecallRecords([smokeDetector, electricalPanel, sgRecords[0]], { keyword: 'electrical-panel' });
+  check('keyword=electrical-panel filter keeps the panel', keywordElectrical.length === 1 && keywordElectrical[0].recallId === electricalPanel.recallId);
+
+  const set = [smokeDetector, electricalPanel, fireSprinkler, sgRecords[0], cpscRecords[0], caBoiler];
+  const cFacets = recallFacets(set);
+  check('facets include the construction group', cFacets.groups.some((item) => item.key === 'construction' && item.count === 4), JSON.stringify(cFacets.groups));
+  check('facets include construction keywords', ['building-materials', 'electrical-panel', 'fire-safety', 'sprinkler', 'boiler'].every((key) => cFacets.keywords.some((item) => item.key === key)), JSON.stringify(cFacets.keywords));
+  const cStats = computeRecallStats(set);
+  const cRow = cStats.categories.find((row) => row.key === 'construction');
+  check('stats list a construction row with a filter link', Boolean(cRow && cRow.href === '/recall?group=construction' && cRow.count === 4), JSON.stringify(cRow));
+  equal('stats carry the Korean construction label', cRow?.label.ko, '건축자재·설비');
+
+  const cMeta = recallPageMeta(smokeDetector, 'ko', 'https://portal.82shops.com');
+  check('construction recall meta carries the construction keyword', (cMeta.keywords || []).includes('건축자재·설비'));
+  check('construction recall noscript has the construction VOW card', cMeta.noscriptHtml.includes('https://vow.ai.kr/ask') && cMeta.noscriptHtml.includes('건축자재·설비 리콜') && cMeta.noscriptHtml.includes('시공'), cMeta.noscriptHtml.slice(cMeta.noscriptHtml.indexOf('vow.ai.kr/ask') - 260, cMeta.noscriptHtml.indexOf('vow.ai.kr/ask') + 40));
+  const otherMeta = recallPageMeta(sgRecords[0], 'ko', 'https://portal.82shops.com');
+  check('a non-construction recall keeps the general VOW card', otherMeta.noscriptHtml.includes('공익 확인·제보 안내') && !otherMeta.noscriptHtml.includes('건축자재·설비 리콜'), 'general card');
+  const cIndex = recallIndexMeta(set, 'ko', 'https://portal.82shops.com', { facets: cFacets });
+  check('index SSR links the construction group facet', cIndex.noscriptHtml.includes('group=construction') && cIndex.noscriptHtml.includes('건축자재·설비'), 'group=construction link');
+  const cIndexEn = recallIndexMeta(set, 'en', 'https://portal.82shops.com', { facets: cFacets });
+  check('English index names the group Building & Construction', cIndexEn.noscriptHtml.includes('Building &amp; Construction') || cIndexEn.noscriptHtml.includes('Building & Construction'));
+  const cIndexJa = recallIndexMeta(set, 'ja', 'https://portal.82shops.com', { facets: cFacets });
+  check('Japanese index names the group in Japanese', cIndexJa.noscriptHtml.includes('建築資材・設備'));
+
+  // --- sweep URL builders -------------------------------------------------
+  check('CPSC construction queries include boiler, sprinkler and electrical panel', CPSC_CONSTRUCTION_TERMS.includes('boiler') && CPSC_CONSTRUCTION_TERMS.includes('sprinkler') && CPSC_CONSTRUCTION_TERMS.includes('electrical panel'));
+  check('CPSC construction sweep starts in 2000', CPSC_CONSTRUCTION_SINCE === '2000-01-01');
+  const cpscQ = cpscConstructionUrl('smoke alarm', new Date('2000-01-01T00:00:00Z'), new Date('2026-12-20T00:00:00Z'));
+  check('CPSC construction URL carries ProductName and the dates', cpscQ.includes('ProductName=smoke+alarm') && cpscQ.includes('RecallDateStart=2000-01-01') && cpscQ.includes('format=json'), cpscQ);
+  const windows = euSafetyGateWindows(new Date('2026-12-20T00:00:00Z'), EU_CONSTRUCTION_LOOKBACK_MONTHS);
+  equal('EU construction sweep asks for 24 monthly windows', windows.length, 24);
+  check('every EU window stays inside one calendar month', windows.every((w) => w.to.getTime() - w.from.getTime() <= 31 * 86_400_000), 'window widths');
+  check(
+    'a window never spans February the long way (Feb 23–Mar 23, not Mar 25)',
+    windows.some((w) => w.to.toISOString().slice(0, 10) === '2026-03-20' && w.from.toISOString().slice(0, 10) === '2026-02-20'),
+    windows.map((w) => `${w.from.toISOString().slice(0, 10)}~${w.to.toISOString().slice(0, 10)}`).join(' ')
+  );
+  check('EU windows walk backwards in order', windows[0].to.getTime() > windows[1].to.getTime() && windows[windows.length - 1].to.getTime() <= new Date('2026-12-20T00:00:00Z').getTime() - 690 * 86_400_000, 'window order');
+  check('UK construction search filters on the construction-products category', ukOpssCategorySearchUrl(UK_CONSTRUCTION_CATEGORY).includes('filter_product_category=construction-products') && ukOpssCategorySearchUrl(UK_CONSTRUCTION_CATEGORY).includes('filter_content_store_document_type=product_safety_alert_report_recall'), ukOpssCategorySearchUrl(UK_CONSTRUCTION_CATEGORY));
 }
 
 // ---------------------------------------------------------------------------

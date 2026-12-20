@@ -35,11 +35,30 @@ without an account.
 A keyless collector that pulls published product recalls from eight public
 sources — consumer products, vehicles and food/medical — normalizes them into one
 `RecallRecord`, writes them to Firestore and renders them as six-language pages.
-Every record is also assigned one of eight cross-source product groups
+Every record is also assigned one of nine cross-source product groups
 (`src/data/recallGroups.ts`: automotive & mobility, appliances & electronics,
-home & living, children & baby, food, drugs & cosmetics, industrial & tools,
-sports, leisure & fashion, other) used by the `/recall` filter chips and the
-`/stats` hub.
+home & living, building & construction, children & baby, food, drugs & cosmetics,
+industrial & tools, sports, leisure & fashion, other) used by the `/recall`
+filter chips and the `/stats` hub. Group labels are translated in all six
+interface languages (`ko·en·ja·zh·es·de`).
+
+**Building & Construction (`construction` / `건축자재·설비`)** is the axis this
+site specialises in. A record lands there when the authority publishes it as a
+construction product (EU Safety Gate and UK OPSS `construction-products`, EU
+`Lifts`, Canada `Building materials and supplies`, guardrails), when the notice
+names a building system (boilers, furnaces, water heaters, heat pumps, ceiling
+and ventilation fans, range hoods; smoke/CO/fire alarms and sprinklers;
+electrical panels, load centres, circuit breakers, GFCI outlets, floor boxes;
+insulation, cladding, façade membrane, cavity barriers, gypsum/drywall, plywood,
+roofing, skylights, fire doors/doorsets, window-opening devices and hinges,
+guardrails and handrails; plumbing, rainwater harvesting, sump pumps; lifts,
+ladders, scaffolding, drywall lifts), even when a broad filing category says
+"Household items" or "Appliances". Keywords name the building forms only
+(insulation material, not "insufficient insulation"; vinyl siding, not a brew
+company), and a ladder that comes with a bunk bed or a pool, or a pool heat pump,
+is skipped (`skipIf`). The same rule set backs the bilingual search tags
+`building-materials`, `electrical-panel`, `fire-safety`, `sprinkler`,
+`insulation`, `cladding`, `gypsum-board`, `boiler`, `plumbing`.
 
 | Source | Adapter | Request | Notes |
 |---|---|---|---|
@@ -70,16 +89,39 @@ model only `probable 0.80` (shown on the product page with a *verify* label) ·
 brand only `unmatched 0.50` · otherwise the source index page only.
 
 ```bash
-npm run test:ingest                              # 201 assertions on trimmed real fixtures
+npm run test:ingest                              # assertions on trimmed real fixtures
 npm run ingest:dry -- all 7 3 1                  # live fetch + normalize, writes nothing
 npm run ingest:dry -- eu_safety_gate 7 3 1       # one source (source days limit sample)
+npm run ingest:dry -- construction 30 5 0        # building & construction sweep, counts only
 ```
+
+### Building & Construction sweep (`source=construction`)
+
+The daily window only carries the last two weeks, so the construction axis has
+its own backfill sweep over the four registries that publish building products.
+Every hit is still passed through `recallGroupOf` and only `construction`
+records are kept:
+
+| Registry | Sweep request | Lookback |
+|---|---|---|
+| US CPSC | `ProductName=` for 31 building terms (boiler, furnace, water heater, heat pump, ceiling fan, smoke/CO/fire alarm, sprinkler, electrical panel, circuit breaker, gfci, ladder, window opening …), one paced request each | `RecallDateStart=2000-01-01` (the register goes back to 1977) |
+| EU Safety Gate | the weekly XML export walked back 24 consecutive ≤30-day windows | 24 months (measured ~40 building alerts) |
+| Health Canada | the same `HCRSAMOpenData.json`, no date filter — all active records are classified | every active building record (active data reaches 2018) |
+| UK OPSS | `api/search.json?filter_product_category=construction-products` + one detail call per notice | the whole OPSS construction category (~15 notices) |
+
+CPSC answers a burst with a one-element error record (`RecallID: 0`); the sweep
+paces requests (700 ms), retries a failed term once and reports it instead of
+aborting. The sweep writes its counters to `ingest_state/{source}_construction`
+so the daily window's `ingest_state/{source}` is untouched. Run it once after a
+deploy (and occasionally later): `POST /internal/ingest?source=construction`
+(or the Cloud Shell one-liner in `cloudbuild.yaml` notes). It is not part of
+the 05:00 daily `source=all` run.
 
 Endpoints (Cloud Scheduler → `POST /internal/ingest?source=all`):
 
 | Route | Purpose |
 |---|---|
-| `POST /internal/ingest?source=eu_safety_gate\|cpsc\|nhtsa\|canada\|opss\|safetykorea\|car\|fda\|all` | run the pipeline; `&dryRun=1&days=7&limit=20` for a verification run |
+| `POST /internal/ingest?source=eu_safety_gate\|cpsc\|nhtsa\|canada\|opss\|safetykorea\|car\|fda\|all\|construction` | run the pipeline; `&dryRun=1&days=7&limit=20` for a verification run; `source=construction` runs the Building & Construction sweep |
 | `GET /internal/ingest/status` | per-source `ingest_state`, counts by match state, three newest records |
 
 Both are protected with `INGEST_SECRET` (`x-ingest-secret` header) or a Google OIDC

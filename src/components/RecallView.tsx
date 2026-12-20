@@ -543,8 +543,12 @@ export default function RecallView({
         </section>
 
         <aside className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1.5">
-          <h2 className="text-xs font-semibold text-slate-800">{copy.vowTitle}</h2>
-          <p className="text-xs text-slate-600 leading-relaxed">{copy.vowBody}</p>
+          <h2 className="text-xs font-semibold text-slate-800">
+            {recallGroupOf(detail) === 'construction' ? copy.vowTitleConstruction : copy.vowTitle}
+          </h2>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {recallGroupOf(detail) === 'construction' ? copy.vowBodyConstruction : copy.vowBody}
+          </p>
           <a
             href="https://vow.ai.kr/ask"
             target="_blank"

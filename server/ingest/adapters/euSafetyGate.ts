@@ -145,3 +145,96 @@ export async function fetchEuSafetyGate(
   const res = await fetchText(url, { accept: 'application/xml', timeoutMs: 60_000 });
   return { ok: res.ok, url, xml: res.body, error: res.ok ? undefined : res.error || `HTTP ${res.status}` };
 }
+
+/**
+ * The Safety Gate API takes at most one month per request, so the construction
+ * sweep walks back in consecutive windows. One alert stays in the portal for
+ * years; a two-year window measured 40 building alerts (lift buffers, guardrails,
+ * smoke and CO detectors, cement board, insulation, ladders, solar collectors,
+ * a heat pump and a wood stove).
+ */
+export const EU_CONSTRUCTION_LOOKBACK_MONTHS = 24;
+
+/** Same day-of-month `n` calendar months earlier, clamped to the month's last day. */
+function monthsBack(date: Date, n: number): Date {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() - n;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(
+    Date.UTC(
+      year,
+      month,
+      Math.min(date.getUTCDate(), lastDay),
+      date.getUTCHours(),
+      date.getUTCMinutes(),
+      date.getUTCSeconds()
+    )
+  );
+}
+
+/**
+ * Consecutive one-calendar-month windows ending at `now` (newest first). The API
+ * refuses a range longer than one month in calendar terms — a 30-day window that
+ * spans February is rejected with HTTP 400 — so the windows step by month, not
+ * by 30 days.
+ */
+export function euSafetyGateWindows(now: Date, months = EU_CONSTRUCTION_LOOKBACK_MONTHS): Array<{ from: Date; to: Date }> {
+  const out: Array<{ from: Date; to: Date }> = [];
+  for (let i = 0; i < months; i += 1) {
+    const to = monthsBack(now, i);
+    const from = new Date(monthsBack(now, i + 1).getTime() + 1000);
+    out.push({ from, to });
+  }
+  return out;
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export interface EuConstructionFeed {
+  ok: boolean;
+  url: string;
+  pages: Array<{ url: string; xml: string }>;
+  errors: string[];
+  windows: number;
+}
+
+/**
+ * Fetch every monthly window for the construction sweep, paced: an empty body or
+ * a reply without a <notifications> element is retried once and then skipped so
+ * one bad month never discards the rest of the archive.
+ */
+export async function fetchEuSafetyGateConstruction(
+  now: Date,
+  options: { months?: number; pauseMs?: number } = {}
+): Promise<EuConstructionFeed> {
+  const windows = euSafetyGateWindows(now, options.months ?? EU_CONSTRUCTION_LOOKBACK_MONTHS);
+  const pauseMs = options.pauseMs ?? 500;
+  const pages: Array<{ url: string; xml: string }> = [];
+  const errors: string[] = [];
+
+  for (const window of windows) {
+    const url = euSafetyGateUrl(window.from, window.to);
+    let xml = '';
+    let lastError = '';
+    for (let attempt = 0; attempt < 2 && !xml; attempt += 1) {
+      const res = await fetchText(url, { accept: 'application/xml', timeoutMs: 90_000, retries: 0 });
+      if (res.ok && res.body.includes('<notifications')) {
+        xml = res.body;
+      } else {
+        lastError = res.ok ? 'empty bulletin' : res.error || `HTTP ${res.status}`;
+        await pause(pauseMs * 3);
+      }
+    }
+    if (xml) pages.push({ url, xml });
+    else errors.push(`${ddMMyyyy(window.from)}–${ddMMyyyy(window.to)}: ${lastError}`);
+    await pause(pauseMs);
+  }
+
+  return {
+    ok: pages.length > 0,
+    url: pages[0]?.url || euSafetyGateUrl(windows[0].from, windows[0].to),
+    pages,
+    errors,
+    windows: windows.length,
+  };
+}

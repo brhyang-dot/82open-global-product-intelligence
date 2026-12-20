@@ -116,7 +116,7 @@ const KO: P1Copy = {
   statsHazardsUnstated: (n) => `${n}건은 원문에 위해유형이 기재되지 않았습니다.`,
   statsCategories: '제품군 분포 — 가격대 불문 실사용 분류',
   statsCategoriesNote:
-    '여덟 공표 기관이 저마다 다른 분류 체계를 쓰므로, 82OPEN이 원문의 분류·제품명·설명만으로 자동차·모빌리티, 가전·디지털, 생활·가정, 어린이·유아, 식품·의약·화장품, 산업·공구, 스포츠·레저·패션, 기타 8개 제품군에 하나씩 배정했습니다(규칙 기반 분류). 항목을 누르면 해당 제품군의 리콜 목록으로 이동합니다. 한국 공표의 리콜 유형은 아래에 따로 세었습니다.',
+    '여덟 공표 기관이 저마다 다른 분류 체계를 쓰므로, 82OPEN이 원문의 분류·제품명·설명만으로 자동차·모빌리티, 가전·디지털, 생활·가정, 건축자재·설비, 어린이·유아, 식품·의약·화장품, 산업·공구, 스포츠·레저·패션, 기타 9개 제품군에 하나씩 배정했습니다(규칙 기반 분류). 건축자재·설비는 보일러·온수기·열펌프, 화재감지기·스프링클러, 분전반·차단기, 단열재·외장재·석고보드, 배관·창호·사다리처럼 건물에 설치되거나 시공에 쓰이는 제품을 모읍니다. 항목을 누르면 해당 제품군의 리콜 목록으로 이동합니다. 한국 공표의 리콜 유형은 아래에 따로 세었습니다.',
   statsRecallTypes: '한국 공표의 리콜 유형',
   statsRecallTypesNote:
     '한국 제품안전정보센터는 제품 분류 대신 "명령에 따른 리콜"·"자발적 리콜" 같은 유형을 공표합니다. 두 값을 한 표에 섞으면 없는 분류를 만드는 셈이라 나누어 표시합니다.',
@@ -146,7 +146,7 @@ const KO: P1Copy = {
   statsMethodTitle: '어떻게 세었나',
   statsMethod: [
     '수집: EU Safety Gate, 미국 CPSC, 미국 NHTSA(자동차·타이어·카시트·부품), 캐나다 보건부, 영국 OPSS, 한국 제품안전정보센터, 국토교통부 자동차리콜센터, openFDA(의료기기·식품)가 공표한 리콜을 최근 공표분부터 매일 수집합니다.',
-    '제품군: 공표 기관의 분류·제품명·설명을 규칙으로 8개 제품군에 배정합니다. 한 레코드는 하나의 제품군에만 속합니다.',
+    '제품군: 공표 기관의 분류·제품명·설명을 규칙으로 9개 제품군에 배정합니다. 한 레코드는 하나의 제품군에만 속합니다.',
     '집계: 원문 레코드를 그대로 세지 않고, 위해유형·국가·분류 표기를 정규화해 같은 값을 하나로 묶었습니다. 한 레코드가 여러 위해유형을 가지면 각 유형에 한 번씩 셉니다.',
     '갱신: 이 페이지는 요청 시점에 수집된 레코드로 계산하며, 원문 공표가 추가되면 다음 요청부터 반영됩니다.',
     '원문: 각 수치에서 리콜 목록으로 이동해 근거 레코드와 공표 기관 원문 링크를 직접 확인하실 수 있습니다.',
@@ -245,7 +245,7 @@ const EN: P1Copy = {
   statsHazardsUnstated: (n) => `${n} notices state no hazard word in the source.`,
   statsCategories: 'Product groups — everyday essentials at any price point',
   statsCategoriesNote:
-    'The eight authorities each use their own taxonomy, so 82OPEN assigns every record to one of eight product groups — automotive & mobility, appliances & electronics, home & living, children & baby, food, drugs & cosmetics, industrial & tools, sports, leisure & fashion, other — from the published category, product name and description alone (rule-based). Selecting a row opens that group’s recall list. The Korean recall type is still counted separately below.',
+    'The eight authorities each use their own taxonomy, so 82OPEN assigns every record to one of nine product groups — automotive & mobility, appliances & electronics, home & living, building & construction, children & baby, food, drugs & cosmetics, industrial & tools, sports, leisure & fashion, other — from the published category, product name and description alone (rule-based). Building & construction gathers what is built in or used on a building site: boilers, water heaters and heat pumps, smoke detectors and sprinklers, electrical panels and circuit breakers, insulation, façade and gypsum board, plumbing, doors and windows, ladders. Selecting a row opens that group’s recall list. The Korean recall type is still counted separately below.',
   statsRecallTypes: 'Recall types published by Korea',
   statsRecallTypesNote:
     'Korea’s product safety centre publishes "recall ordered by the authority" or "voluntary recall" where the EU and US publish a product category. Mixing the two would invent a category, so they are shown apart.',
@@ -273,7 +273,7 @@ const EN: P1Copy = {
   statsMethodTitle: 'How these numbers are made',
   statsMethod: [
     'Collection: recalls published by the EU Safety Gate, US CPSC, US NHTSA (vehicles, tires, car seats, equipment), Health Canada, UK OPSS, Korea’s product safety centre, Korea’s auto recall centre and openFDA (medical devices, food), collected daily from the most recent publications.',
-    'Product group: the published category, product name and description are mapped to one of eight groups by rule. Each record belongs to one group only.',
+    'Product group: the published category, product name and description are mapped to one of nine groups by rule. Each record belongs to one group only.',
     'Counting: hazard, country and category spellings are normalized before counting, so one value is one row. A notice with several hazards is counted once under each.',
     'Updates: the page is computed from the records held when it is requested; a newly published notice appears on the next request.',
     'Sources: every figure links to the alert list, where the underlying record and the authority’s original notice are one click away.',

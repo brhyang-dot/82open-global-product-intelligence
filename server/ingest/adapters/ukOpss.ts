@@ -99,6 +99,7 @@ const UK_CATEGORY_LABEL: Record<string, string> = {
   'jewellery': 'Jewellery',
   'laser-pointers': 'Laser pointers',
   'stationery': 'Stationery',
+  'construction-products': 'Construction products',
 };
 
 export function ukCategoryLabel(slug: string | undefined): string | undefined {
@@ -331,4 +332,65 @@ export async function fetchUkOpss(
   });
 
   return { ok, url: ukOpssSearchUrl(0, 100), items: inWindow, details, errors };
+}
+
+/**
+ * OPSS files building products under its own "construction-products" category
+ * (fire doors and doorsets, fire alarm and voice alarm systems, smoke detectors,
+ * EPDM façade membrane, cavity barriers, plywood, rooflights, cylinder locks,
+ * insulation). The GOV.UK search API filters on that category directly, so the
+ * whole category — about 15 notices — is fetched and classified.
+ */
+export const UK_CONSTRUCTION_CATEGORY = 'construction-products';
+
+export function ukOpssCategorySearchUrl(category: string, start = 0, count = 100): string {
+  const params = new URLSearchParams({
+    filter_content_store_document_type: DOCUMENT_TYPE,
+    filter_product_category: category,
+    count: String(Math.min(Math.max(count, 1), 100)),
+    order: '-public_timestamp',
+    start: String(start),
+  });
+  return `${SEARCH_URL}?${params.toString()}`;
+}
+
+export async function fetchUkOpssConstruction(
+  options: { category?: string; maxDetails?: number } = {}
+): Promise<{
+  ok: boolean;
+  url: string;
+  items: UkOpssSearchItem[];
+  details: Array<{ item: UkOpssSearchItem; detail: UkOpssDetail | null }>;
+  errors: string[];
+}> {
+  const category = options.category || UK_CONSTRUCTION_CATEGORY;
+  const maxDetails = Math.max(1, Math.min(options.maxDetails ?? 60, 100));
+  const items: UkOpssSearchItem[] = [];
+  const errors: string[] = [];
+  let ok = false;
+
+  for (let page = 0; page < 2; page += 1) {
+    const url = ukOpssCategorySearchUrl(category, page * 100, 100);
+    const res = await fetchJson<{ results?: UkOpssSearchItem[] }>(url, { timeoutMs: 45_000 });
+    if (!res.ok || !res.json) {
+      errors.push(`category p${page + 1}: ${res.error || `HTTP ${res.status}`}`);
+      break;
+    }
+    ok = true;
+    const results = res.json.results || [];
+    items.push(...results);
+    if (results.length < 100) break;
+  }
+
+  const wanted = items.filter((item) => item.link).slice(0, maxDetails);
+  const details = await mapPool(wanted, 4, async (item) => {
+    const res = await fetchJson<UkOpssDetail>(ukOpssContentUrl(item.link as string), { timeoutMs: 30_000 });
+    if (!res.ok || !res.json) {
+      errors.push(`detail ${item.link}: ${res.error || `HTTP ${res.status}`}`);
+      return { item, detail: null };
+    }
+    return { item, detail: res.json };
+  });
+
+  return { ok, url: ukOpssCategorySearchUrl(category, 0, 100), items: wanted, details, errors };
 }

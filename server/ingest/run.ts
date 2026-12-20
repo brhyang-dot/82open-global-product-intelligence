@@ -8,14 +8,15 @@
  */
 import type { IngestReport, RecallRecord, RecallSourceId, SourceRunResult } from './types';
 import { RECALL_SOURCES } from './types';
-import { fetchEuSafetyGate, parseEuSafetyGateXml } from './adapters/euSafetyGate';
-import { fetchCpsc, parseCpscRecords } from './adapters/cpsc';
+import { fetchEuSafetyGate, fetchEuSafetyGateConstruction, parseEuSafetyGateXml } from './adapters/euSafetyGate';
+import { CPSC_CONSTRUCTION_SINCE, fetchCpsc, fetchCpscConstruction, parseCpscRecords } from './adapters/cpsc';
 import { fetchOpenFda, parseDeviceRecalls, parseFoodEnforcement } from './adapters/openfda';
 import { fetchSafetyKorea, parseSafetyKoreaBoard } from './adapters/safetykorea';
 import { fetchNhtsa, parseNhtsaRecords } from './adapters/nhtsa';
 import { fetchCanadaRecalls, parseCanadaRecalls } from './adapters/canadaRecalls';
-import { fetchUkOpss, parseUkOpssRecord } from './adapters/ukOpss';
+import { fetchUkOpss, fetchUkOpssConstruction, parseUkOpssRecord } from './adapters/ukOpss';
 import { fetchCarKorea, parseCarKoreaRecord } from './adapters/carKorea';
+import { recallGroupOf } from '../../src/data/recallGroups';
 import { matchRecall } from './match';
 import { contentHashOf } from './store';
 import {
@@ -34,8 +35,14 @@ import {
 import { serviceToken } from './fsRest';
 import { DAILY_TRANSLATION_CAP, translateRecall } from './translate';
 
+export type IngestSourceArg = RecallSourceId | 'all' | 'construction';
+
+/** The four registries that publish building materials and building systems. */
+export const CONSTRUCTION_SWEEP_SOURCES: RecallSourceId[] = ['eu_safety_gate', 'us_cpsc', 'ca_recalls', 'uk_opss'];
+
 export interface RunOptions {
-  source: RecallSourceId | 'all';
+  /** `construction` runs the Building & Construction backfill sweep instead of a daily window. */
+  source: IngestSourceArg;
   dryRun?: boolean;
   /** Lookback window in days (1-30). EU Safety Gate cannot exceed one month. */
   days?: number;
@@ -75,14 +82,17 @@ export async function runIngest(options: RunOptions): Promise<IngestReport> {
   const to = now;
   const from = new Date(now.getTime() - days * 86_400_000);
   const fetchedAt = now.toISOString();
+  const constructionSweep = options.source === 'construction';
   const sources: RecallSourceId[] =
-    options.source === 'all' ? RECALL_SOURCES : [options.source];
+    options.source === 'all' || constructionSweep ? RECALL_SOURCES : [options.source as RecallSourceId];
 
   const token = await serviceToken();
   const catalog = await catalogForMatching(token);
   const results: SourceRunResult[] = [];
 
   for (const source of sources) {
+    // The construction sweep only has adapters for the four building registries.
+    if (constructionSweep && !CONSTRUCTION_SWEEP_SOURCES.includes(source)) continue;
     const started = Date.now();
     const result = emptyResult(source);
     let records: RecallRecord[] = [];
@@ -107,7 +117,46 @@ export async function runIngest(options: RunOptions): Promise<IngestReport> {
     const sinceSource = fromSource.toISOString().slice(0, 10);
 
     try {
-      if (source === 'eu_safety_gate') {
+      if (constructionSweep && source === 'eu_safety_gate') {
+        // Every alert of the last two years is parsed and only the building
+        // alerts are kept (Construction products, Lifts, guardrails, ladders…).
+        const feed = await fetchEuSafetyGateConstruction(to);
+        result.feedUrl = feed.url;
+        for (const error of feed.errors) result.errors.push(error);
+        const parsed: RecallRecord[] = [];
+        for (const page of feed.pages) {
+          parsed.push(...parseEuSafetyGateXml(page.xml, { feedUrl: page.url, fetchedAt }));
+        }
+        result.fetched = parsed.length;
+        records = parsed.filter((record) => recallGroupOf(record) === 'construction');
+      } else if (constructionSweep && source === 'us_cpsc') {
+        const feed = await fetchCpscConstruction(new Date(`${CPSC_CONSTRUCTION_SINCE}T00:00:00Z`), to);
+        result.feedUrl = feed.url;
+        for (const error of feed.errors) result.errors.push(error);
+        result.fetched = feed.json.length;
+        const parsed = parseCpscRecords(feed.json, { feedUrl: feed.url, fetchedAt });
+        records = parsed.filter((record) => recallGroupOf(record) === 'construction');
+      } else if (constructionSweep && source === 'ca_recalls') {
+        const feed = await fetchCanadaRecalls();
+        result.feedUrl = feed.url;
+        if (!feed.ok || !feed.json) result.errors.push(feed.error || 'fetch failed');
+        else {
+          result.fetched = feed.json.length;
+          const parsed = parseCanadaRecalls(feed.json, { feedUrl: feed.url, fetchedAt });
+          records = parsed.filter((record) => recallGroupOf(record) === 'construction');
+        }
+      } else if (constructionSweep && source === 'uk_opss') {
+        const feed = await fetchUkOpssConstruction();
+        result.feedUrl = feed.url;
+        for (const error of feed.errors) result.errors.push(error);
+        result.fetched = feed.items.length;
+        if (feed.ok) {
+          records = feed.details
+            .map(({ detail }) => (detail ? parseUkOpssRecord(detail, { feedUrl: feed.url, fetchedAt }) : null))
+            .filter((record): record is RecallRecord => Boolean(record))
+            .filter((record) => recallGroupOf(record) === 'construction');
+        }
+      } else if (source === 'eu_safety_gate') {
         const feed = await fetchEuSafetyGate(fromSource, to);
         result.feedUrl = feed.url;
         if (!feed.ok) result.errors.push(feed.error || 'fetch failed');
@@ -256,7 +305,9 @@ export async function runIngest(options: RunOptions): Promise<IngestReport> {
 
     if (result.translated > 0) await addTranslationUsage(token, result.translated);
 
-    await writeIngestState(token, source, {
+    // The sweep keeps its own state document so the daily window's counters and
+    // cursor for the same source are left untouched.
+    await writeIngestState(token, constructionSweep ? `${source}_construction` : source, {
       cursor: to.toISOString(),
       lastHash: contentHashOf(records[0] || ({ recallId: source } as RecallRecord)),
       counters: {

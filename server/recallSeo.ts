@@ -55,7 +55,7 @@ export interface RecallFilter {
   model?: string;
   risk?: string;
   category?: string;
-  /** One of the eight cross-source product groups (see recallGroups.ts). */
+  /** One of the nine cross-source product groups (see recallGroups.ts). */
   group?: string;
   /** A defect keyword id from recallTags.ts (fire, battery, braking, …). */
   keyword?: string;
@@ -257,6 +257,9 @@ const SOURCE_LABEL: Record<RecallRecord['source'], string> = {
 function detailNoscript(record: RecallRecord, lang: UILanguage, origin: string, tagListHtml = ''): string {
   const copy = RECALL_COPY[lang];
   const text = localizedRecall(record, lang);
+  // A building-material or building-system alert links to the public-interest
+  // desk with the material / installation-risk wording.
+  const recordGroup = recallGroupOf(record);
   const canonicalPath = pathIn(lang, `/recall/${encodeURIComponent(record.recallId)}`);
   const faq = [
     [copy.faqQ1, copy.faqA1],
@@ -307,9 +310,9 @@ function detailNoscript(record: RecallRecord, lang: UILanguage, origin: string, 
       <p><a href="${escapeHtml(record.sourceUrl)}" rel="nofollow noopener">${escapeHtml(record.sourceUrl)}</a></p>
       ${tagListHtml}
       <aside style="margin-top:22px;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.6">
-        <strong>${escapeHtml(copy.vowTitle)}</strong><br/>${escapeHtml(copy.vowBody)}<br/><a href="https://vow.ai.kr/ask" rel="noopener" style="color:#1d4ed8">${escapeHtml(
-          copy.vowLink
-        )}</a>
+        <strong>${escapeHtml(recordGroup === 'construction' ? copy.vowTitleConstruction : copy.vowTitle)}</strong><br/>${escapeHtml(
+          recordGroup === 'construction' ? copy.vowBodyConstruction : copy.vowBody
+        )}<br/><a href="https://vow.ai.kr/ask" rel="noopener" style="color:#1d4ed8">${escapeHtml(copy.vowLink)}</a>
       </aside>
       <h2 style="font-size:17px;margin-top:22px">${escapeHtml(copy.faqTitle)}</h2>
       <ul>${faq}</ul>
@@ -596,7 +599,7 @@ export function recallIndexMeta(
       ...(lang === 'ko'
         ? ['제품 리콜', '리콜 조회', '자동차 리콜', '리콜 통계', '소비자 안전']
         : ['product recall', 'recall search', 'vehicle recall', 'recall statistics', 'consumer safety']),
-      ...(options.facets?.groups || []).slice(0, 8).map((item) => recallGroupLabel(item.key)[keywordLang]),
+      ...(options.facets?.groups || []).slice(0, 10).map((item) => recallGroupLabel(item.key)[keywordLang]),
       ...(options.facets?.keywords || []).slice(0, 12).map((item) => recallKeywordLabel(item.key)[keywordLang]),
     ])
   ).slice(0, 30);

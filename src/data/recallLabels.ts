@@ -14,11 +14,18 @@ import type { UILanguage } from '../types';
 export interface Label {
   ko: string;
   en: string;
+  /** Optional translations; a label without one falls back to English. */
+  ja?: string;
+  zh?: string;
+  es?: string;
+  de?: string;
 }
 
-/** A label in the requested interface language, English when it has no Korean. */
+/** A label in the requested interface language, falling back to English. */
 export function labelIn(label: Label, lang: UILanguage): string {
-  return lang === 'ko' ? label.ko : label.en;
+  if (lang === 'ko') return label.ko;
+  if (lang === 'en') return label.en;
+  return label[lang] || label.en;
 }
 
 export const RECALL_SOURCE_META: Record<string, { label: Label; url: string }> = {

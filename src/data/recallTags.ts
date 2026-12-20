@@ -20,7 +20,7 @@
  * NewsArticle.keywords, the `/recall` search box and the keyword filter chips.
  */
 import type { Label } from './recallLabels';
-import { categoryKey, categoryLabel, hazardKey, hazardLabel, sourceLabel } from './recallLabels';
+import { categoryKey, categoryLabel, hazardKey, hazardLabel, labelIn, sourceLabel } from './recallLabels';
 import { recallGroupLabel, recallGroupOf, type RecallGroupInput } from './recallGroups';
 
 export interface RecallTagInput extends RecallGroupInput {
@@ -83,6 +83,18 @@ export const RECALL_KEYWORDS: RecallKeywordDef[] = [
   { key: 'fuel', ko: '연료', en: 'fuel', pattern: /\bfuel\b|연료/i },
   { key: 'engine', ko: '엔진', en: 'engine', pattern: /\bengine\b|엔진/i },
   { key: 'seat-belt', ko: '안전벨트', en: 'seat belt', pattern: /seat ?belt|안전벨트/i },
+  // Building materials & building systems — the terms a contractor, installer or
+  // buyer types when checking an electrical panel, smoke detector, sprinkler,
+  // insulation, façade or plumbing recall.
+  { key: 'building-materials', ko: '건축자재', en: 'building materials', pattern: /building materials?|construction products?|건축 ?자재|건설 ?자재|건축자재/i },
+  { key: 'electrical-panel', ko: '분전반', en: 'electrical panel', pattern: /electrical panels?|load cent(?:er|re)s?|distribution (?:board|panel)s?|switchgear|circuit breakers?|fuse box|gfci|분전반|배전반|차단기/i },
+  { key: 'fire-safety', ko: '화재감지기', en: 'fire safety', pattern: /smoke (?:alarm|detector)s?|fire alarms?|fire detection|heat detectors?|carbon monoxide (?:alarm|detector)s?|화재 ?감지|화재 ?경보|연기 ?감지/i },
+  { key: 'sprinkler', ko: '스프링클러', en: 'fire sprinkler', pattern: /fire sprinklers?|sprinkler systems?|스프링클러/i },
+  { key: 'insulation', ko: '단열재', en: 'insulation', pattern: /insulation (?:material|materials|board|boards|panel|panels|foam|wool|products?)|thermal insulation|loft insulation|wall insulation|roof insulation|cavity insulation|단열/i },
+  { key: 'cladding', ko: '외장재', en: 'cladding', pattern: /\b(?:cladding|fa[cç]ade|vinyl siding|wood siding|house siding|wall siding|exterior siding|alumin[iu]m siding|fiber cement siding)\b|외장재|내장재/i },
+  { key: 'gypsum-board', ko: '석고보드', en: 'gypsum board / drywall', pattern: /gypsum|drywall|plasterboard|석고보드/i },
+  { key: 'boiler', ko: '보일러', en: 'boiler', pattern: /\bboilers?\b|보일러/i },
+  { key: 'plumbing', ko: '배관', en: 'plumbing', pattern: /\bplumb\w*|pipe fittings?|\bwater pipes?\b|rainwater harvesting|배관|급수관|수도관/i },
 ];
 
 const KEYWORD_BY_ID: Record<string, RecallKeywordDef> = Object.fromEntries(
@@ -158,6 +170,9 @@ export interface RecallTagChip {
 /** Tags in the order they are shown as chips on a recall page. */
 export function recallTagChips(record: RecallTagInput, lang: 'ko' | 'en' | 'ja' | 'zh' | 'es' | 'de'): RecallTagChip[] {
   const ko = lang === 'ko';
+  // Group, hazard, keyword and source labels carry ja/zh/es/de where they exist
+  // (all nine product groups do) and fall back to English otherwise.
+  const inLang = (label: Label) => labelIn(label, lang);
   const chips: RecallTagChip[] = [];
   const seen = new Set<string>();
   const seenLabels = new Set<string>();
@@ -172,7 +187,7 @@ export function recallTagChips(record: RecallTagInput, lang: 'ko' | 'en' | 'ja' 
   };
 
   const group = recallGroupOf(record);
-  add({ kind: 'group', key: group, label: recallGroupLabel(group)[ko ? 'ko' : 'en'], query: recallGroupLabel(group)[ko ? 'ko' : 'en'] });
+  add({ kind: 'group', key: group, label: inLang(recallGroupLabel(group)), query: inLang(recallGroupLabel(group)) });
 
   if (record.product?.brand) {
     add({ kind: 'brand', key: record.product.brand, label: record.product.brand, query: record.product.brand });
@@ -193,22 +208,21 @@ export function recallTagChips(record: RecallTagInput, lang: 'ko' | 'en' | 'ja' 
   }
   if (record.product?.categorySource) {
     const key = categoryKey(record.product.categorySource) || record.product.categorySource;
-    add({ kind: 'category', key, label: categoryLabel(key, record.product.categorySource)[ko ? 'ko' : 'en'], query: record.product.categorySource });
+    add({ kind: 'category', key, label: inLang(categoryLabel(key, record.product.categorySource)), query: record.product.categorySource });
   }
 
   for (const risk of record.hazard?.riskTypes || []) {
     const key = hazardKey(risk);
     if (!key) continue;
     const label = hazardLabel(key, risk);
-    add({ kind: 'hazard', key, label: label[ko ? 'ko' : 'en'], query: label[ko ? 'ko' : 'en'] });
+    add({ kind: 'hazard', key, label: inLang(label), query: inLang(label) });
   }
   for (const keywordId of recallKeywordIds(record)) {
     const label = recallKeywordLabel(keywordId);
-    add({ kind: 'keyword', key: keywordId, label: label[ko ? 'ko' : 'en'], query: label[ko ? 'ko' : 'en'] });
+    add({ kind: 'keyword', key: keywordId, label: inLang(label), query: inLang(label) });
   }
   if (record.source) {
-    const label = sourceLabel(record.source);
-    add({ kind: 'source', key: record.source, label: label[ko ? 'ko' : 'en'] });
+    add({ kind: 'source', key: record.source, label: inLang(sourceLabel(record.source)) });
   }
   return chips;
 }

@@ -85,6 +85,7 @@ import {
 } from "./server/ingest/store";
 import { serviceToken } from "./server/ingest/fsRest";
 import { RECALL_SOURCES, type RecallSourceId } from "./server/ingest/types";
+import type { IngestSourceArg } from "./server/ingest/run";
 import { computeRecallStats } from "./server/recallStats";
 import { runRecallCheck } from "./server/recallCheck";
 import { checkPageMeta, statsPageMeta } from "./server/recallP1Seo";
@@ -891,11 +892,18 @@ async function startServer() {
       kr_car: "kr_car",
     };
     const sourceRaw = String(req.query.source || req.body?.source || "all").trim().toLowerCase();
-    const source: RecallSourceId | "all" = sourceRaw === "all" ? "all" : ALIASES[sourceRaw];
+    // `construction` is the Building & Construction backfill sweep (EU Safety
+    // Gate, CPSC, Health Canada, UK OPSS), not a store source of its own.
+    const source: IngestSourceArg | undefined =
+      sourceRaw === "all"
+        ? "all"
+        : sourceRaw === "construction" || sourceRaw === "building"
+        ? "construction"
+        : ALIASES[sourceRaw];
     if (!source) {
       res.status(400).json({
         error: "INVALID_SOURCE",
-        message: `source must be one of: all, ${RECALL_SOURCES.join(", ")} (aliases: cpsc, eu, fda, safetykorea, nhtsa, canada, opss, car)`,
+        message: `source must be one of: all, construction, ${RECALL_SOURCES.join(", ")} (aliases: cpsc, eu, fda, safetykorea, nhtsa, canada, opss, car)`,
       });
       return;
     }

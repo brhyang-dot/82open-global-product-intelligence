@@ -61,6 +61,133 @@ export function cpscUrl(from: Date, to: Date): string {
   return `https://www.saferproducts.gov/RestWebServices/Recall?${params.toString()}`;
 }
 
+/**
+ * Product-name searches for the Building & Construction sweep.
+ *
+ * A daily window only carries the last two weeks, so building systems recalled
+ * in earlier years (gas boilers, smoke and CO alarms, fire alarm panels,
+ * electrical panels and circuit breakers, ceiling fans, heat pumps, ladders,
+ * sprinklers) would never enter the catalogue. CPSC filters on `ProductName`
+ * server-side, so each term is one small request instead of the 27.9 MB dump.
+ * Every hit is still classified by `recallGroupOf` — a lawn sprinkler or a pool
+ * ladder that shares a word is dropped by the classifier.
+ */
+export const CPSC_CONSTRUCTION_TERMS: string[] = [
+  'boiler',
+  'furnace',
+  'water heater',
+  'heat pump',
+  'range hood',
+  'ventilation fan',
+  'ceiling fan',
+  'smoke alarm',
+  'smoke detector',
+  'fire alarm',
+  'smoke',
+  'carbon monoxide alarm',
+  'carbon monoxide detector',
+  'sprinkler',
+  'electrical panel',
+  'load center',
+  'circuit breaker',
+  'gfci',
+  'electrical outlet',
+  'drywall',
+  'ladder',
+  'window opening',
+  'window hinge',
+  'patio door',
+  'sliding door',
+  'handrail',
+  'guardrail',
+  'skylight',
+  'sump pump',
+  'baseboard heater',
+  'attic fan',
+];
+
+/** The construction sweep looks back to this date (the register goes back to 1977). */
+export const CPSC_CONSTRUCTION_SINCE = '2000-01-01';
+
+export function cpscConstructionUrl(term: string, from: Date, to: Date): string {
+  const params = new URLSearchParams({
+    format: 'json',
+    RecallDateStart: ymd(from),
+    RecallDateEnd: ymd(to),
+    ProductName: term,
+  });
+  return `https://www.saferproducts.gov/RestWebServices/Recall?${params.toString()}`;
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** CPSC answers a throttled query with a one-element error record, not an HTTP error. */
+function isErrorRecord(rows: unknown): boolean {
+  return Array.isArray(rows) && rows.length > 0 && (rows[0] as { RecallID?: number })?.RecallID === 0;
+}
+
+export interface CpscConstructionFeed {
+  ok: boolean;
+  url: string;
+  json: CpscRawRecord[];
+  errors: string[];
+  queries: number;
+  answers: number;
+}
+
+/**
+ * Every construction query, one after another with a pause: CPSC's provider
+ * fails under parallel bursts, so a throttled term is retried once and then
+ * reported instead of aborting the sweep.
+ */
+export async function fetchCpscConstruction(
+  from: Date,
+  to: Date,
+  options: { terms?: string[]; pauseMs?: number } = {}
+): Promise<CpscConstructionFeed> {
+  const terms = options.terms || CPSC_CONSTRUCTION_TERMS;
+  const pauseMs = options.pauseMs ?? 700;
+  const errors: string[] = [];
+  const byNumber = new Map<string, CpscRawRecord>();
+  let answers = 0;
+
+  for (const term of terms) {
+    const url = cpscConstructionUrl(term, from, to);
+    let json: CpscRawRecord[] | null = null;
+    let lastError = '';
+    for (let attempt = 0; attempt < 2 && !json; attempt += 1) {
+      const res = await fetchJson<CpscRawRecord[]>(url, { timeoutMs: 60_000 });
+      if (!res.ok || !Array.isArray(res.json)) {
+        lastError = res.error || 'unexpected response';
+      } else if (isErrorRecord(res.json)) {
+        lastError = 'source returned an error record';
+      } else {
+        json = res.json;
+      }
+      if (!json) await pause(pauseMs * 2);
+    }
+    if (!json) {
+      errors.push(`${term}: ${lastError}`);
+      await pause(pauseMs);
+      continue;
+    }
+    answers += 1;
+    for (const item of json) {
+      if (item && item.RecallNumber) byNumber.set(item.RecallNumber, item);
+    }
+    await pause(pauseMs);
+  }
+
+  return {
+    ok: answers > 0,
+    url: cpscConstructionUrl(terms[0] || 'boiler', from, to),
+    json: Array.from(byNumber.values()),
+    errors,
+    queries: terms.length,
+    answers,
+  };
+}
+
 const COMPANY_SUFFIX = /\b(inc\.?|llc|ltd\.?|co\.?|corp\.?|corporation|company|gmbh|s\.a\.|ag|plc|pty)\b/gi;
 
 /** "Fantasia Trading LLC, of Ontario, Canada" -> "Fantasia Trading". */
