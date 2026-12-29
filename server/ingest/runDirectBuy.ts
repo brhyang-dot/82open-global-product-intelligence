@@ -91,7 +91,11 @@ export async function runDirectBuyIngest(options: DirectBuyRunOptions = {}): Pro
 
   const postsFound = postsByNo.size;
   const posts = Array.from(postsByNo.values()).sort((a, b) => b.postNo - a.postNo);
-  const newPosts = options.all || cursorBefore === null ? posts : posts.filter((post) => post.postNo > cursorBefore);
+  // Oldest first: when the same product + result is published again in a later
+  // post (same row id), the newest inspection row wins the upsert.
+  const newPosts = (options.all || cursorBefore === null ? posts : posts.filter((post) => post.postNo > cursorBefore))
+    .slice()
+    .sort((a, b) => a.postNo - b.postNo);
   const postsSkipped = posts.length - newPosts.length;
 
   let records: DirectBuyRecord[] = [];

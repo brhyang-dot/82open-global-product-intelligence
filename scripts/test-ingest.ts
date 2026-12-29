@@ -966,6 +966,13 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   const mEu = directBuyMeasure({ danger: 'The product has an excessive concentration of lead (measured value: up to 81.3% by weight).' });
   equal('measure: EU measured value is quoted as source value', mEu.kind, 'measured');
   check('measure: EU value keeps the source phrase', mEu.ko.includes('up to 81.3% by weight'), mEu.ko);
+  const mEuMulti = directBuyMeasure({
+    danger:
+      'The plastic contains DBP and DEHP (measured values: up to 8.78%, 1.19% and 3.58% by weight, respectively). SCCPs are toxic.',
+  });
+  check('measure: plural measured values keep every decimal figure', mEuMulti.ko.includes('up to 8.78%, 1.19% and 3.58% by weight, respectively'), mEuMulti.ko);
+  const mEuGt = directBuyMeasure({ danger: 'The fabric has PFCA (measured values >150 mg/kg and >100 mg/kg respectively). They persist.' });
+  check('measure: “>” source values are kept', mEuGt.ko.includes('>150 mg/kg and >100 mg/kg respectively'), mEuGt.ko);
   const mPct = directBuyMeasure({ danger: '카드뮴 88.325%' });
   equal('measure: Korean percent value', mPct.ko, '원문: 카드뮴 88.325%');
   const mConc = directBuyMeasure({ danger: 'MIT: 0.8mg/kg 검출 - CMIT: 2.5mg/kg 검출 - CMIT·MIT 합계: 3mg/kg 검출' });

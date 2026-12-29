@@ -329,9 +329,10 @@ export function directBuyMeasure(input: DirectBuyTextInput): DirectBuyMeasure {
     return { kind: 'multiplier', ko, en };
   }
 
-  // 2. 원문 측정값 (EU: “measured value …, up to 81.3% by weight”, “measured values: …”)
+  // 2. 원문 측정값 (EU: “measured value …, up to 81.3% by weight”, “measured values: …, respectively”)
   const measured: string[] = [];
-  const measuredRe = /measured values?\s*(?:[:：]|of|are|is)?\s*((?:up to\s+|>\s*)?[\d.,]+\s*(?:%|mg\/kg|μg\/cm²\/week|µg\/cm²\/week)[^.;)]*)/gi;
+  const measuredRe =
+    /measured values?\s*(?:[:：]|of|are|is)?\s*((?:up to\s+|>\s*)?\d+(?:[.,]\d+)?\s*(?:%|mg\/kg|μg\/cm²\/week|µg\/cm²\/week)[\s\S]*?)(?=\.\s|\.$|\)|;|$)/gi;
   while ((m = measuredRe.exec(text)) !== null) {
     const value = m[1].replace(/\s+/g, ' ').trim();
     if (value && !measured.includes(value)) measured.push(value);
@@ -396,7 +397,8 @@ export function directBuyMeasure(input: DirectBuyTextInput): DirectBuyMeasure {
 export function extractMeasuredValues(text: string | undefined): string[] {
   if (!text) return [];
   const out: string[] = [];
-  const re = /measured values?\s*(?:[:：]|of|are|is)?\s*((?:up to\s+|>\s*)?[\d.,]+\s*(?:%|mg\/kg|μg\/cm²\/week|µg\/cm²\/week)[^.;)]*)/gi;
+  const re =
+    /measured values?\s*(?:[:：]|of|are|is)?\s*((?:up to\s+|>\s*)?\d+(?:[.,]\d+)?\s*(?:%|mg\/kg|μg\/cm²\/week|µg\/cm²\/week)[\s\S]*?)(?=\.\s|\.$|\)|;|$)/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     const value = m[1].replace(/\s+/g, ' ').trim();
