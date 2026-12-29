@@ -58,6 +58,16 @@ export interface DirectBuyCopy {
   checkLink: string;
   /** Extra line for English pages about mixed-language Korean rows. */
   sourceLanguageNote: string;
+  /** Language-scope toggle: English-language records only (n). */
+  scopeEnglish: (n: number) => string;
+  /** Language-scope toggle: include the Korean agency records (n). */
+  scopeIncludeKorean: (n: number) => string;
+  /** Badge on a Korean agency record shown in an English-language table. */
+  koreanBadge: string;
+  /** Summary of the folded original Korean record name. */
+  originalNameLabel: string;
+  /** Count line above the table: shown / matched / all / English-origin / Korean-agency. */
+  scopeLine: (shown: number, matched: number, all: number, english: number, korean: number) => string;
 }
 
 const KO: DirectBuyCopy = {
@@ -144,8 +154,13 @@ const KO: DirectBuyCopy = {
   recallLink: '제품 리콜 전체 보기',
   statsLink: '리콜 통계',
   checkLink: '내 제품 리콜 확인',
-  sourceLanguageNote:
-    'Rows from Korean agency inspections keep the original Korean product names; column labels are translated.',
+  sourceLanguageNote: '',
+  scopeEnglish: (n) => `영문 원문만 보기 (${n})`,
+  scopeIncludeKorean: (n) => `소비자24 한국어 원문 포함 (${n})`,
+  koreanBadge: '소비자24 한국어 원문',
+  originalNameLabel: '원문 제품명',
+  scopeLine: (shown, matched, all, english, korean) =>
+    `${matched < all ? `조건 일치 ${matched}건 · ` : ''}전체 ${all}건(영문 원문 ${english}건 · 소비자24 한국어 원문 ${korean}건) 중 ${shown}건 표시`,
 };
 
 const EN: DirectBuyCopy = {
@@ -178,7 +193,7 @@ const EN: DirectBuyCopy = {
   howToRead: [
     'This table restates only inspection results published by public authorities. 82OPEN does not test products or recalculate any limit.',
     '“Multiple of limit” is the excess factor the authority published. When only a measured value is given, the cell shows the source value; when there is no number, it says “See source”.',
-    'The platform column carries only the sales channel the authority named (Korea’s 소비자24 “유통 플랫폼”, EU Safety Gate “onlineTraders”).',
+    'The platform column carries only the sales channel the authority named (the “sales platform” column on Korea’s Consumer24 board, EU Safety Gate “onlineTraders”).',
     'Results can differ by model, batch and test date, so check the official source linked in each row.',
     'This is an ad-free public reference; it does not certify any marketplace or product as safe.',
   ],
@@ -201,7 +216,7 @@ const EN: DirectBuyCopy = {
     },
     {
       q: 'Where can I read the official notice?',
-      a: 'The “Official source” link in each row opens the original 소비자24 post or the EU Safety Gate alert, where the agency, limit and measures can be checked directly.',
+      a: 'The “Official source” link in each row opens the original Consumer24 notice (Korea) or the EU Safety Gate alert, where the agency, limit and measures can be checked directly.',
     },
   ],
   vowLine:
@@ -225,7 +240,7 @@ const EN: DirectBuyCopy = {
     `${n} published results where hazardous substances exceeded limits in ${name} sold through cross-border shopping, with platform, product, limit multiple and official source.`,
   notesTitle: 'Sources and limits',
   notes: [
-    'Korea: 소비자24 “해외직구 실태조사 및 점검 결과” board (Seoul Metropolitan Government, Ministry of Climate, Energy and Environment, Korea Customs Service, National Radio Research Agency, KATS/MOTIE).',
+    'Korea: the Consumer24 “Cross-border shopping inspection results” board (Seoul Metropolitan Government, Ministry of Climate, Energy and Environment, Korea Customs Service, National Radio Research Agency, KATS/MOTIE).',
     'EU: EU Safety Gate weekly alerts whose online traders name Amazon, AliExpress, eBay, Shein, Temu, Wish or similar and whose hazard is chemical.',
     'Inclusion rule: the authority names the sales platform and the result involves a chemical substance (cadmium, lead, phthalates, formaldehyde, nickel, etc.).',
     'As published at the time of collection; later corrections or follow-up tests are found in the official sources.',
@@ -233,7 +248,14 @@ const EN: DirectBuyCopy = {
   recallLink: 'All product recalls',
   statsLink: 'Recall statistics',
   checkLink: 'Check my product for recalls',
-  sourceLanguageNote: '',
+  sourceLanguageNote:
+    'English-language records (EU Safety Gate) are listed first. Korean agency records (Consumer24) show an English item name; the original Korean product name is folded into a collapsible line.',
+  scopeEnglish: (n) => `English-language records only (${n})`,
+  scopeIncludeKorean: (n) => `Include Korean agency records (${n})`,
+  koreanBadge: 'Korean official record',
+  originalNameLabel: 'Original Korean name',
+  scopeLine: (shown, matched, all, english, korean) =>
+    `${shown} shown of ${matched} · ${all} results in total: ${english} from English-language sources and ${korean} Korean agency records (Consumer24)`,
 };
 
 const COPY: Record<UILanguage, DirectBuyCopy> = {

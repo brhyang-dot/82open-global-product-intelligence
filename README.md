@@ -84,6 +84,16 @@ search box (`q=`) and the `keyword=` filter chips. The EU Safety Gate
 (Amazon, AliExpress, eBay, Shein, Temu, Wish … — `src/data/directBuy.ts`) and
 shown as platform chips in the same tag row.
 
+**Korean detail pages** — `/recall/{recallId}` is `index, follow` and in
+`sitemap.xml` only when the alert has a Korean body: a Korean registry source
+(`kr_safetykorea`, `kr_car`, `sourceLanguage: 'ko'`) or a stored
+`translations.ko` (`recallHasKoreanBody` in `server/recallSeo.ts`). A
+foreign-registry alert with no Korean translation would only repeat its English
+text under the Korean URL, so that page stays readable (HTTP 200) but is
+`noindex, follow`, its canonical is `/en/recall/{recallId}`, its hreflang graph
+lists only `en` + x-default (same on the English page), and the sitemap lists
+the alert once, in English. Brand/model hubs are unchanged (≥ 3 alerts, ko/en).
+
 Pipeline: fetch → normalize (`normalize.ts`, Mod-10 GTIN check, model hygiene) →
 match to the catalogue (`match.ts`) → upsert `recalls/{recallId}` (`store.ts`) →
 patch `products/{id}.recalls[]` → warm ja/zh/es/de translations (`translate.ts`,
@@ -132,7 +142,22 @@ Every filter query (`?platform=temu&substance=cadmium&page=2`) canonicalises to
 
 The JSON API `GET /api/direct-buy?platform=&substance=&category=&q=&page=&limit=&lang=`
 (or `hubKind=platform&hubKey=temu`) answers the hydrated view with the same
-filter, facets and rows.
+filter, facets and rows. It returns `counts: {all, english, korean}` and
+`englishOnly`, and its facets/hubs follow the current language scope.
+
+**Language separation (en, plus the ja/zh/es/de English fallback)** — the Korean
+page lists every record. An English-language page lists the English-origin
+records (EU Safety Gate) by default (`englishOnly` defaults to true; `?englishOnly=0`
+or the “Include Korean agency records” toggle includes the 소비자24 rows). English-origin
+rows are ordered first; a Korean agency row is then shown with an English item
+name (`반지 → Ring`, `방향제 → Air freshener`; unknown words fall back to the
+English product group), a “Korean official record” badge and the original
+Korean product name inside a collapsed `<details>` line — and out of the
+JSON-LD `ItemList` names. Every UI string on those pages is English; the scope
+toggle and count line (`N shown of M · A results in total: E from
+English-language sources and K Korean agency records (Consumer24)`) make the
+total unambiguous. Query filters (`?englishOnly=0&platform=shein`) still
+canonicalise to the clean hub path.
 
 ### Building & Construction sweep (`source=construction`)
 

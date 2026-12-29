@@ -104,6 +104,7 @@ import {
 import { directBuyHubMeta, directBuyIndexMeta } from "./server/directBuySeo";
 import {
   DIRECT_BUY_PAGE_SIZE,
+  directBuyCounts,
   directBuyFacets,
   directBuyHubMatches,
   directBuyIndexedHubs,
@@ -111,6 +112,8 @@ import {
   filterDirectBuyRows,
   isDirectBuyHubKey,
   loadDirectBuyData,
+  orderDirectBuyRows,
+  resolveEnglishOnly,
 } from "./server/directBuyData";
 import { runDirectBuyIngest } from "./server/ingest/runDirectBuy";
 import {
@@ -837,6 +840,15 @@ async function startServer() {
   // Same derivation as the server-rendered hub: recalls with a marketplace in
   // `onlineTraders` plus the 소비자24 inspection rows. Rows are never stored
   // pre-formatted, so the API and the SSR table cannot disagree.
+  // Optional `englishOnly=0|1` query flag: English-language pages default to
+  // English-origin records only; the Korean page ignores it.
+  function requestedEnglishOnly(value: unknown): boolean | undefined {
+    const raw = String(value ?? "").trim().toLowerCase();
+    if (["1", "true", "yes"].includes(raw)) return true;
+    if (["0", "false", "no"].includes(raw)) return false;
+    return undefined;
+  }
+
   app.get("/api/direct-buy", async (req, res) => {
     const { rows, generatedAt } = await loadDirectBuyData();
     const langParam = String(req.query.lang || "ko").toLowerCase().split("-")[0];
@@ -846,19 +858,25 @@ async function startServer() {
       hubKindRaw === "platform" || hubKindRaw === "substance" || hubKindRaw === "category" ? hubKindRaw : null;
     const hubKey = String(req.query.hubKey || "").trim();
     const hubRows = hubKind && hubKey ? directBuyHubMatches(rows, hubKind, hubKey) : rows;
+    const englishOnly = resolveEnglishOnly(lang, requestedEnglishOnly(req.query.englishOnly));
     const filter = {
       platform: String(req.query.platform || ""),
       substance: String(req.query.substance || ""),
       category: String(req.query.category || ""),
       q: String(req.query.q || "").slice(0, 120),
+      englishOnly: lang === "ko" ? undefined : englishOnly,
     };
     const filtered = filterDirectBuyRows(hubRows, filter);
+    const ordered = orderDirectBuyRows(filtered, lang);
     const limitRaw = Number(req.query.limit);
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : DIRECT_BUY_PAGE_SIZE;
-    const pages = Math.max(1, Math.ceil(filtered.length / limit));
+    const pages = Math.max(1, Math.ceil(ordered.length / limit));
     const pageRaw = Number(req.query.page);
     const page = Math.min(Math.max(Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1, 1), pages);
     const offset = (page - 1) * limit;
+    // Facets and the hub list follow the current language scope, so the counts a
+    // chip shows are the counts the reader gets after clicking it.
+    const scopeRows = englishOnly ? rows.filter((row) => row.originalLang === "en") : rows;
     res.setHeader("Cache-Control", "public, max-age=120");
     res.json({
       schemaVersion: "1.0",
@@ -866,16 +884,18 @@ async function startServer() {
         "Inspection facts restated from the publishing authority; original text remains with the source. 82OPEN derived columns are CC BY-SA 4.0.",
       lang,
       hub: hubKind && hubKey ? { kind: hubKind, key: hubKey } : null,
-      total: filtered.length,
+      total: ordered.length,
       grandTotal: rows.length,
+      counts: directBuyCounts(hubRows),
+      englishOnly,
       page,
       pages,
       limit,
       offset,
       filter,
-      facets: directBuyFacets(rows),
-      hubs: directBuyIndexedHubs(rows),
-      rows: filtered.slice(offset, offset + limit),
+      facets: directBuyFacets(scopeRows),
+      hubs: directBuyIndexedHubs(scopeRows),
+      rows: ordered.slice(offset, offset + limit),
       generatedAt,
     });
   });
@@ -2058,6 +2078,7 @@ Strict OSINT Rules:
         substance: String(req.query.substance || ""),
         category: String(req.query.category || ""),
         q: String(req.query.q || "").slice(0, 120),
+        englishOnly: requestedEnglishOnly(req.query.englishOnly),
       };
       await sendHtml(
         req,
@@ -2074,7 +2095,13 @@ Strict OSINT Rules:
 
     if (route.kind === "directBuyHub") {
       const { rows } = await loadDirectBuyData();
-      await sendHtml(req, res, directBuyHubMeta(route.hub, route.key, rows, route.lang, CANONICAL_ORIGIN));
+      await sendHtml(
+        req,
+        res,
+        directBuyHubMeta(route.hub, route.key, rows, route.lang, CANONICAL_ORIGIN, {
+          englishOnly: requestedEnglishOnly(req.query.englishOnly),
+        })
+      );
       return;
     }
 

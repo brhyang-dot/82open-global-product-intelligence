@@ -20,6 +20,7 @@ import {
 import { listAllDirectBuyDocuments } from './ingest/directBuyStore';
 import { serviceToken } from './ingest/fsRest';
 import { listAllRecallDocuments } from './ingest/store';
+import type { UILanguage } from '../src/types';
 
 /** Minimum rows before a hub page is indexed and listed in the sitemap. */
 export const DIRECT_BUY_HUB_MIN_RECORDS = 3;
@@ -32,6 +33,21 @@ export interface DirectBuyFilter {
   substance?: string;
   category?: string;
   q?: string;
+  /**
+   * English-language pages show the English-origin records (EU Safety Gate…)
+   * by default; `false` includes the Korean agency records (소비자24). Ignored on
+   * the Korean page, which always lists everything.
+   */
+  englishOnly?: boolean;
+}
+
+export interface DirectBuyCounts {
+  /** Every record in the set. */
+  all: number;
+  /** Records published in English. */
+  english: number;
+  /** Records published in Korean by a Korean agency (소비자24). */
+  korean: number;
 }
 
 export interface DirectBuyFacetItem {
@@ -83,6 +99,7 @@ export function invalidateDirectBuyData(): void {
 
 export function filterDirectBuyRows(rows: DirectBuyRow[], filter: DirectBuyFilter): DirectBuyRow[] {
   let out = rows;
+  if (filter.englishOnly) out = out.filter((row) => row.originalLang === 'en');
   if (filter.platform) out = out.filter((row) => row.platformIds.includes(filter.platform as string));
   if (filter.substance) out = out.filter((row) => row.substanceIds.includes(filter.substance as string));
   if (filter.category) out = out.filter((row) => row.categoryId === filter.category);
@@ -95,6 +112,29 @@ export function filterDirectBuyRows(rows: DirectBuyRow[], filter: DirectBuyFilte
     });
   }
   return out;
+}
+
+/** Total / English-origin / Korean-agency record counts. */
+export function directBuyCounts(rows: DirectBuyRow[]): DirectBuyCounts {
+  let english = 0;
+  for (const row of rows) if (row.originalLang === 'en') english += 1;
+  return { all: rows.length, english, korean: rows.length - english };
+}
+
+/**
+ * Scope default: an English-language page shows English-origin records only
+ * unless the reader asks to include the Korean agency records; the Korean page
+ * always shows everything.
+ */
+export function resolveEnglishOnly(lang: UILanguage, requested?: boolean | null): boolean {
+  if (lang === 'ko') return false;
+  return requested === undefined || requested === null ? true : Boolean(requested);
+}
+
+/** English-origin rows first; each group keeps the date order it arrived in. */
+export function orderDirectBuyRows(rows: DirectBuyRow[], lang: UILanguage): DirectBuyRow[] {
+  if (lang === 'ko') return rows;
+  return [...rows.filter((row) => row.originalLang === 'en'), ...rows.filter((row) => row.originalLang !== 'en')];
 }
 
 /** Counts over the whole direct-buy set, so chips never move while filtering. */

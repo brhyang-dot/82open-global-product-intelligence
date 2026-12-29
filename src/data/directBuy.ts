@@ -454,6 +454,106 @@ export function directBuyAgencyLabel(key: string, published: string | undefined,
 }
 
 /* -------------------------------------------------------------------------- */
+/* Written language of a record                                               */
+/* -------------------------------------------------------------------------- */
+
+const HANGUL_RE = /[\uac00-\ud7a3]/;
+
+/** Does any of the published text contain Korean (Hangul)? */
+export function directBuyHasKorean(...parts: Array<string | undefined>): boolean {
+  return HANGUL_RE.test(parts.filter(Boolean).join(' '));
+}
+
+/**
+ * English item name for a Korean 품목 value (반지 → Ring, 방향제 → Air freshener).
+ * English readers get an English item first; the published Korean word stays
+ * inside the folded original-name line. Unknown words fall back to the English
+ * product-group label so no cell is left in Korean.
+ */
+export const DIRECT_BUY_KOREAN_ITEM_EN: Record<string, string> = {
+  '방향제': 'Air freshener',
+  '건강식품': 'Health supplements',
+  '위생용품(문신용 염료)': 'Sanitary product (tattoo ink)',
+  '특수목적코팅제': 'Special-purpose coating',
+  '탈취제': 'Deodoriser',
+  '물체 도색제': 'Paint',
+  '광택코팅제': 'Polishing coating',
+  '접착제': 'Adhesive',
+  '세정제': 'Cleaner',
+  '제거제': 'Remover',
+  '반지': 'Ring',
+  '발찌': 'Anklet',
+  '목걸이': 'Necklace',
+  '물체 염색제': 'Dye',
+  '헤어핀': 'Hair pin',
+  '팔찌': 'Bracelet',
+  '접합제': 'Sealant',
+  '미용 접착제': 'Cosmetic adhesive',
+  '다림질 보조제': 'Ironing aid',
+  '귀걸이': 'Earrings',
+  '공연용 포그액': 'Stage fog fluid',
+  '자동차용 워셔액': 'Windscreen washer fluid',
+  '녹 방지제': 'Anti-rust agent',
+  '다기능무선 호출기': 'Wireless pager',
+  '냉각수면매트': 'Cooling water mattress',
+  '무선호출 시스템': 'Wireless paging system',
+  '캠핑용박스쿨러': 'Camping box cooler',
+  '스마트 홈 보안 시스템': 'Smart home security system',
+  '완구': 'Toys',
+};
+
+const KOREAN_ITEM_PATTERNS: Array<[RegExp, string]> = [
+  [/방향제/, 'Air freshener'],
+  [/탈취제/, 'Deodoriser'],
+  [/세정제/, 'Cleaner'],
+  [/제거제/, 'Remover'],
+  [/접착제|접합제/, 'Adhesive'],
+  [/코팅제/, 'Coating'],
+  [/도색제|페인트/, 'Paint'],
+  [/염색제|염료/, 'Dye'],
+  [/완구/, 'Toys'],
+  [/학용품|문구/, 'School supplies'],
+  [/반지/, 'Ring'],
+  [/목걸이/, 'Necklace'],
+  [/팔찌/, 'Bracelet'],
+  [/발찌/, 'Anklet'],
+  [/귀걸이/, 'Earrings'],
+  [/헤어핀|머리핀/, 'Hair pin'],
+  [/신발/, 'Footwear'],
+  [/가방/, 'Bags'],
+  [/모자/, 'Hats'],
+  [/의류|아동복/, 'Clothing'],
+  [/화장품/, 'Cosmetics'],
+  [/건강식품|건강기능식품/, 'Health supplements'],
+  [/위생용품/, 'Sanitary products'],
+  [/식품/, 'Food'],
+  [/전기|전자/, 'Electrical goods'],
+  [/스포츠|운동/, 'Sports equipment'],
+  [/캠핑/, 'Camping goods'],
+  [/주방/, 'Kitchenware'],
+  [/생활화학|화학제품/, 'Household chemical products'],
+  [/장신구|주얼리/, 'Jewellery'],
+];
+
+/** English item label for any 품목 value (English words are returned as published). */
+export function directBuyItemEnglish(item: string, categoryId: DirectBuyCategoryId): string {
+  const clean = (item || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return directBuyCategoryLabel(categoryId, 'en');
+  if (!HANGUL_RE.test(clean)) return clean;
+  if (DIRECT_BUY_KOREAN_ITEM_EN[clean]) return DIRECT_BUY_KOREAN_ITEM_EN[clean];
+  for (const [pattern, label] of KOREAN_ITEM_PATTERNS) {
+    if (pattern.test(clean)) return label;
+  }
+  const category = directBuyCategoryLabel(categoryId, 'en');
+  return category === 'Other' ? 'Other product' : category;
+}
+
+/** English item label for a row (반지 → Ring). */
+export function directBuyRowItemEn(row: Pick<DirectBuyRow, 'item' | 'categoryId'>): string {
+  return directBuyItemEnglish(row.item, row.categoryId);
+}
+
+/* -------------------------------------------------------------------------- */
 /* Row                                                                         */
 /* -------------------------------------------------------------------------- */
 
@@ -481,6 +581,8 @@ export interface DirectBuyRow {
   /** Present when the row is an existing recall notice (`/recall/:id`). */
   recallId?: string;
   image?: string;
+  /** Language the published record is written in: 'ko' for Korean agency rows, 'en' for English-origin rows. */
+  originalLang: 'ko' | 'en';
 }
 
 export interface RecallLikeForDirectBuy {
@@ -561,6 +663,9 @@ export function directBuyRowFromRecall(record: RecallLikeForDirectBuy): DirectBu
     sourceUrl: record.sourceUrl,
     recallId: record.recallId,
     image: record.product?.images?.find((img) => img?.url)?.url,
+    originalLang: directBuyHasKorean(record.title, record.product?.name, record.product?.categorySource, record.hazard?.danger)
+      ? 'ko'
+      : 'en',
   };
 }
 
@@ -607,6 +712,7 @@ export function directBuyRowFromConsumer24(record: Consumer24LikeForDirectBuy): 
     rawResult: record.result,
     sourceUrl: record.sourceUrl,
     image: record.imageUrl,
+    originalLang: directBuyHasKorean(record.category, record.productInfo, record.result) ? 'ko' : 'en',
   };
 }
 
@@ -621,6 +727,8 @@ export function directBuySearchText(row: DirectBuyRow): string {
     ...row.substanceIds.map((id) => `${id} ${directBuySubstanceLabel(id, 'ko')} ${directBuySubstanceLabel(id, 'en')}`),
     directBuyCategoryLabel(row.categoryId, 'ko'),
     directBuyCategoryLabel(row.categoryId, 'en'),
+    // English item label too, so "ring" finds a Korean 반지 record.
+    row.originalLang === 'ko' ? directBuyRowItemEn(row) : '',
   ]
     .join(' ')
     .toLowerCase();

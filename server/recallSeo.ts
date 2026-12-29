@@ -376,6 +376,28 @@ const DESCRIPTION_TEMPLATE: Record<UILanguage, (record: RecallRecord, summary: s
     `Veröffentlicht am ${record.publishedAt} von ${SOURCE_LABEL[record.source]}. ${summary} Modell- und Barcode-Abgleich, Link zur offiziellen Quelle und Hinweise für Verbraucher.`,
 };
 
+/**
+ * Does this recall have a body that is genuinely Korean — either the Korean
+ * registry published it in Korean (safetykorea, car.go.kr) or a Korean
+ * translation draft has been stored? Foreign-registry alerts (EU, CPSC, Canada,
+ * FDA, UK, NHTSA) without a Korean translation would only repeat their English
+ * source text under the Korean URL.
+ */
+export function recallHasKoreanBody(record: RecallRecord): boolean {
+  if (record.sourceLanguage === 'ko') return true;
+  if (record.source === 'kr_safetykorea' || record.source === 'kr_car') return true;
+  return Boolean(record.translations?.ko?.title);
+}
+
+/**
+ * hreflang graph for an alert whose Korean URL is a duplicate of the English one:
+ * only the English page is advertised, and x-default points at it.
+ */
+function englishRecallAlternates(origin: string, suffix: string): Alternates {
+  const englishPath = pathIn('en', suffix);
+  return languagesForPath(origin, { en: englishPath }, englishPath);
+}
+
 /** One recall detail page (`/recall/:id`, `/:lang/recall/:id`). */
 export function recallPageMeta(
   record: RecallRecord,
@@ -386,7 +408,14 @@ export function recallPageMeta(
   const copy = RECALL_COPY[lang];
   const text = localizedRecall(record, lang);
   const suffix = `/recall/${encodeURIComponent(record.recallId)}`;
-  const canonical = `${origin}${pathIn(lang, suffix)}`;
+  // A foreign-registry alert with no Korean translation stays readable at
+  // `/recall/:id` (HTTP 200) but is the same document as `/en/recall/:id`: it
+  // is noindex, canonicalises to the English page and leaves the sitemap.
+  const koreanBody = recallHasKoreanBody(record);
+  const koreanDuplicate = lang === 'ko' && !koreanBody;
+  const canonical = koreanDuplicate
+    ? `${origin}${pathIn('en', suffix)}`
+    : `${origin}${pathIn(lang, suffix)}`;
   const productName = record.product.name || text.title;
   const title = clip(TITLE_TEMPLATE[lang](productName, record.product.model || ''), 115);
   const description = clip(DESCRIPTION_TEMPLATE[lang](record, text.summary), 300);
@@ -496,8 +525,12 @@ export function recallPageMeta(
     title,
     description,
     canonical,
-    alternates: recallAlternates(origin, suffix),
-    robots: isIndexableLanguage(lang) ? 'index, follow, max-image-preview:large' : 'noindex, follow',
+    alternates: koreanBody ? recallAlternates(origin, suffix) : englishRecallAlternates(origin, suffix),
+    robots: koreanDuplicate
+      ? 'noindex, follow'
+      : isIndexableLanguage(lang)
+      ? 'index, follow, max-image-preview:large'
+      : 'noindex, follow',
     ogType: 'article',
     image: record.product.images.find((img) => img.url.startsWith('https://'))?.url,
     keywords,
@@ -739,18 +772,26 @@ export function recallHubMeta(
 /** Sitemap suffixes for every recall page family that has content. */
 export function recallSitemapEntries(
   records: RecallRecord[]
-): Array<{ suffix: string; lastmod: string; changefreq: string; priority: string }> {
-  const entries: Array<{ suffix: string; lastmod: string; changefreq: string; priority: string }> = [
-    { suffix: '/recall', lastmod: new Date().toISOString().slice(0, 10), changefreq: 'daily', priority: '0.9' },
-  ];
+): Array<{ suffix: string; lastmod: string; changefreq: string; priority: string; languages?: UILanguage[] }> {
+  const entries: Array<{
+    suffix: string;
+    lastmod: string;
+    changefreq: string;
+    priority: string;
+    languages?: UILanguage[];
+  }> = [{ suffix: '/recall', lastmod: new Date().toISOString().slice(0, 10), changefreq: 'daily', priority: '0.9' }];
   const brandKeys = new Map<string, number>();
   const modelKeys = new Map<string, number>();
   for (const record of records) {
+    // Only alerts with a Korean body get a Korean URL in the sitemap. A foreign
+    // alert with no Korean translation is listed once, in English — the same
+    // page its Korean URL canonicalises to.
     entries.push({
       suffix: `/recall/${encodeURIComponent(record.recallId)}`,
       lastmod: record.publishedAt || new Date().toISOString().slice(0, 10),
       changefreq: 'monthly',
       priority: '0.8',
+      languages: recallHasKoreanBody(record) ? ['ko', 'en'] : ['en'],
     });
     if (record.product.brand) {
       const key = slugKey(record.product.brand);

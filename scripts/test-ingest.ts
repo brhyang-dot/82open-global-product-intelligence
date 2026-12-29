@@ -43,16 +43,22 @@ import {
   directBuyCategoryOf,
   directBuyPlatformLabel,
   directBuySubstanceLabel,
+  directBuyItemEnglish,
+  directBuyRowItemEn,
   DIRECT_BUY_HUB_PLATFORMS,
   DIRECT_BUY_HUB_SUBSTANCES,
   DIRECT_BUY_HUB_CATEGORIES,
   type DirectBuyRow,
 } from '../src/data/directBuy';
+import { directBuyCopy } from '../src/data/directBuyCopy';
 import { directBuyIndexMeta, directBuyHubMeta } from '../server/directBuySeo';
 import {
   directBuySitemapEntries,
   directBuyIndexedHubs,
   directBuyFacets,
+  directBuyCounts,
+  orderDirectBuyRows,
+  resolveEnglishOnly,
   filterDirectBuyRows,
   directBuyHubMatches,
   isDirectBuyHubKey,
@@ -313,17 +319,35 @@ const skRecords = parseSafetyKoreaBoard(read('safetykorea_board_sample.html'), {
   check('recall page carries NewsArticle', types.includes('NewsArticle'));
   check('recall page carries FAQPage', types.includes('FAQPage'));
   check('recall page carries BreadcrumbList', types.includes('BreadcrumbList'));
-  equal('hreflang lists only the indexed languages', Object.keys(detail.alternates).length, 3);
-  check('hreflang keeps x-default', detail.alternates.xDefault.startsWith('https://portal.82shops.com/'));
-  check('korean detail is indexable', detail.robots.startsWith('index'));
+  // An EU alert with no Korean translation has no Korean body: its Korean URL
+  // stays readable but is the same document as the English page.
+  equal('hreflang of a Korean-less alert lists only English and x-default', Object.keys(detail.alternates).sort(), ['en', 'xDefault']);
+  check('hreflang keeps x-default', detail.alternates.xDefault === 'https://portal.82shops.com/en/recall/sg-SR-03022-26', String(detail.alternates.xDefault));
+  check('korean URL of a foreign alert without a Korean translation is noindex,follow', detail.robots === 'noindex, follow', detail.robots);
+  equal('its canonical points at the English page', detail.canonical, 'https://portal.82shops.com/en/recall/sg-SR-03022-26');
   const japanese = recallPageMeta(sgRecords[0], 'ja', 'https://portal.82shops.com');
   check('an untranslated-language detail is noindex,follow', japanese.robots === 'noindex, follow', japanese.robots);
-  check('canonical is on the public origin', detail.canonical.startsWith('https://portal.82shops.com/recall/sg-SR-03022-26'));
+  check('canonical is on the public origin', detail.canonical.startsWith('https://portal.82shops.com/'));
   check('citation points at the source', JSON.stringify(detail.jsonLd).includes('ec.europa.eu'));
   check('detail description is within 300 chars', detail.description.length <= 300, String(detail.description.length));
 
   const english = recallPageMeta(sgRecords[0], 'en', 'https://portal.82shops.com');
   check('english title differs from korean', english.title !== detail.title);
+  equal('english page of a Korean-less alert advertises only itself', Object.keys(english.alternates).sort(), ['en', 'xDefault']);
+  check('english page stays indexable and self-canonical', english.robots.startsWith('index, follow') && english.canonical === 'https://portal.82shops.com/en/recall/sg-SR-03022-26');
+
+  // A Korean-origin alert (safetykorea) keeps its Korean page indexed.
+  const koDetail = recallPageMeta(skRecords[0], 'ko', 'https://portal.82shops.com');
+  check('korean-origin recall detail is indexable', koDetail.robots.startsWith('index, follow'), koDetail.robots);
+  check('korean-origin recall canonical is self', koDetail.canonical.startsWith('https://portal.82shops.com/recall/sk-'), koDetail.canonical);
+  equal('korean-origin recall keeps the ko/en hreflang pair', Object.keys(koDetail.alternates).sort(), ['en', 'ko', 'xDefault']);
+  // A stored Korean translation also makes the Korean page its own document.
+  const translated: RecallRecord = {
+    ...sgRecords[0],
+    translations: { ko: { title: '계단 안전문 리콜', summary: '한국어 번역', generatedAt: '2026-12-29T00:00:00Z', reviewStatus: 'unreviewed_ai_draft' } },
+  };
+  const translatedMeta = recallPageMeta(translated, 'ko', 'https://portal.82shops.com');
+  check('a stored Korean translation makes the ko page indexable', translatedMeta.robots.startsWith('index, follow') && translatedMeta.canonical === 'https://portal.82shops.com/recall/sg-SR-03022-26', `${translatedMeta.robots} ${translatedMeta.canonical}`);
 
   const index = recallIndexMeta(sgRecords, 'en', 'https://portal.82shops.com');
   check('index has an ItemList', index.jsonLd.some((entry) => entry['@type'] === 'ItemList'));
@@ -336,6 +360,12 @@ const skRecords = parseSafetyKoreaBoard(read('safetykorea_board_sample.html'), {
     entries.filter((entry) => entry.suffix.startsWith('/recall/') && !entry.suffix.includes('/brand/') && !entry.suffix.includes('/model/')).length,
     sgRecords.length
   );
+  const sgEntry = entries.find((entry) => entry.suffix === `/recall/${sgRecords[0].recallId}`);
+  equal('a foreign alert without a Korean translation is listed in English only', sgEntry?.languages, ['en']);
+  const skEntry = recallSitemapEntries(skRecords).find((entry) => entry.suffix === `/recall/${skRecords[0].recallId}`);
+  equal('a Korean-origin alert keeps both ko and en in the sitemap', skEntry?.languages, ['ko', 'en']);
+  const sgSitemap = buildSitemap([], 'https://portal.82shops.com', { recallEntries: [sgEntry!] });
+  check('the English-only entry drops /recall/:id from the sitemap', !sgSitemap.includes(`<loc>https://portal.82shops.com/recall/${sgRecords[0].recallId}</loc>`) && sgSitemap.includes(`<loc>https://portal.82shops.com/en/recall/${sgRecords[0].recallId}</loc>`));
   // The three fixture alerts do not share a brand, so none of their hubs may be
   // advertised: a one- or two-alert hub is an alias page, not a topic.
   check('a thin brand hub stays out of the sitemap', !entries.some((entry) => entry.suffix.startsWith('/recall/brand/')));
@@ -1028,6 +1058,12 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   equal('consumer24 row category', seoulRow.categoryId, 'kids');
   equal('consumer24 row measure', seoulRow.measure.ko, '최대 164.2배 수준');
   equal('consumer24 row item', seoulRow.item, '완구');
+  equal('consumer24 row is Korean-origin', seoulRow.originalLang, 'ko');
+  equal('Korean item 완구 → English label Toys', directBuyRowItemEn(seoulRow), 'Toys');
+  equal('Korean item 반지 → Ring', directBuyItemEnglish('반지', 'jewelry'), 'Ring');
+  equal('Korean item 방향제 → Air freshener', directBuyItemEnglish('방향제', 'household'), 'Air freshener');
+  equal('an unknown Korean item falls back to the product group', directBuyItemEnglish('미지의품목', 'cosmetics'), 'Cosmetics');
+  equal('an English item is kept as published', directBuyItemEnglish('Jewellery', 'jewelry'), 'Jewellery');
   const climateRecs = buildConsumer24Records(climateDetail, { bbsId: '5459', postNo: 82, feedUrl: 'https://www.consumer.go.kr/user/bbs/consumer/461/1078/bbsDataView/5459.do', fetchedAt });
   equal('climate records count', climateRecs.length, 11);
   const climateRow = directBuyRowFromConsumer24(climateRecs[2]);
@@ -1042,6 +1078,7 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   equal('EU row platform', euRow?.platformIds, ['amazon']);
   equal('EU row substance', euRow?.substanceIds, ['lead']);
   equal('EU row category from Toys', euRow?.categoryId, 'kids');
+  equal('EU row is English-origin', euRow?.originalLang, 'en');
   check('EU row measure quotes the measured value', Boolean(euRow?.measure.ko.includes('up to 27% by weight')), euRow?.measure.ko);
   check('a recall without an onlineTrader is not a direct-buy row', directBuyRowFromRecall(mini({})) === null);
   check('a recall without a chemical substance is not a direct-buy row', directBuyRowFromRecall(mini({ product: { name: 'Bike', onlineTraders: ['Other(Shein)'], images: [] }, hazard: { riskTypes: ['Injury'], danger: 'The rider may fall.' } })) === null);
@@ -1073,6 +1110,7 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
     measure: { kind: 'multiplier', ko: '3.8배 초과', en: '3.8× the limit exceeded' },
     rawResult: '카드뮴 3.8배 초과',
     sourceUrl: 'https://www.consumer.go.kr/x',
+    originalLang: 'ko',
     ...over,
   });
   const allHubRows: DirectBuyRow[] = [0, 1, 2].map((i) =>
@@ -1100,6 +1138,26 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
     mkRow('m2', { platformIds: ['temu'], substanceIds: ['lead'], categoryId: 'kids', productName: '테무 완구' }),
     mkRow('m3', { platformIds: ['shein'], substanceIds: ['formaldehyde'], categoryId: 'household', productName: '쉬인 방향제' }),
   ];
+  // One English-origin record (EU Safety Gate) for the language-separation checks.
+  const enHubRow = mkRow('eu-1', {
+    kind: 'recall',
+    source: 'eu_safety_gate',
+    agencyKey: 'eu_safety_gate',
+    agencyPublished: 'EU Safety Gate',
+    originalLang: 'en',
+    item: 'Jewellery',
+    productName: 'Lead ring (TEST)',
+    rawResult: 'The product contains lead.',
+    measure: { kind: 'measured', ko: '원문 수치: up to 27% by weight', en: 'Source value: up to 27% by weight' },
+    platformIds: [...DIRECT_BUY_HUB_PLATFORMS],
+    substanceIds: [...DIRECT_BUY_HUB_SUBSTANCES],
+    categoryId: DIRECT_BUY_HUB_CATEGORIES[0],
+  });
+  const englishHubRows = [...allHubRows, enHubRow];
+  equal('counts split English-origin and Korean-agency records', directBuyCounts(englishHubRows), { all: 4, english: 1, korean: 3 });
+  check('englishOnly defaults on for English pages and stays off on the Korean page', resolveEnglishOnly('en') === true && resolveEnglishOnly('ja', undefined) === true && resolveEnglishOnly('en', false) === false && resolveEnglishOnly('ko', true) === false);
+  check('English scope filter keeps only English-origin rows', filterDirectBuyRows(englishHubRows, { englishOnly: true }).map((r) => r.id).join(',') === 'eu-1');
+  check('English-language order lists English-origin rows first', orderDirectBuyRows(englishHubRows, 'en')[0].id === 'eu-1' && orderDirectBuyRows(englishHubRows, 'ko')[0].id !== 'eu-1');
   equal('filter by platform', filterDirectBuyRows(mixed, { platform: 'temu' }).map((r) => r.id), ['m2']);
   equal('filter by substance', filterDirectBuyRows(mixed, { substance: 'lead' }).map((r) => r.id), ['m2']);
   equal('filter by category', filterDirectBuyRows(mixed, { category: 'household' }).map((r) => r.id), ['m3']);
@@ -1126,12 +1184,31 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   const filteredMeta = directBuyIndexMeta(allHubRows, 'ko', 'https://portal.82shops.com', { filter: { platform: 'temu' }, facets: directBuyFacets(allHubRows) });
   equal('a filtered query URL canonicalises to /direct-buy', filteredMeta.canonical, 'https://portal.82shops.com/direct-buy');
   check('filtered SSR lists only the filtered rows and keeps the chip active', filteredMeta.noscriptHtml.includes('platform=temu'));
-  const idxEn = directBuyIndexMeta(allHubRows, 'en', 'https://portal.82shops.com', { facets: directBuyFacets(allHubRows) });
+  const idxEn = directBuyIndexMeta(englishHubRows, 'en', 'https://portal.82shops.com', { facets: directBuyFacets(englishHubRows) });
   check('English direct-buy title', idxEn.title.includes('Hazardous substances in direct-buy products'), idxEn.title);
   equal('English direct-buy canonical', idxEn.canonical, 'https://portal.82shops.com/en/direct-buy');
-  check('English SSR headers', ['Platform', 'Product', 'Substance found', 'Multiple of limit / source value', 'Published by', 'Date', 'Official source'].every((h) => idxEn.noscriptHtml.includes(`>${h}</th>`)));
-  const idxJa = directBuyIndexMeta(allHubRows, 'ja', 'https://portal.82shops.com', { facets: directBuyFacets(allHubRows) });
+  const enHeaders = ['Platform', 'Product', 'Substance found', 'Multiple of limit / source value', 'Published by', 'Date', 'Official source'];
+  check('English SSR headers', enHeaders.every((h) => idxEn.noscriptHtml.includes(`>${h}</th>`)), enHeaders.filter((h) => !idxEn.noscriptHtml.includes(`>${h}</th>`)).join('|'));
+  check('English default view lists only the English-origin record', idxEn.noscriptHtml.includes('Lead ring (TEST)') && !idxEn.noscriptHtml.includes('Korean official record'));
+  check('English default view contains no Korean characters', !/[\uac00-\ud7a3]/.test(idxEn.noscriptHtml) && !/[\uac00-\ud7a3]/.test(JSON.stringify(idxEn.jsonLd)), (idxEn.noscriptHtml.match(/[\uac00-\ud7a3]+/g) || []).slice(0, 3).join('|'));
+  check('English scope toggle links to the Korean-agency view', idxEn.noscriptHtml.includes('englishOnly=0') && idxEn.noscriptHtml.includes('Include Korean agency records (3)') && idxEn.noscriptHtml.includes('English-language records only (1)'), 'toggle');
+  check('English count line states the split', idxEn.noscriptHtml.includes('4 results in total: 1 from English-language sources and 3 Korean agency records'), 'scope line');
+  const idxEnAll = directBuyIndexMeta(englishHubRows, 'en', 'https://portal.82shops.com', {
+    filter: { englishOnly: false },
+    facets: directBuyFacets(englishHubRows),
+  });
+  check('English view with Korean agencies includes the badge, English item and folded original name', idxEnAll.noscriptHtml.includes('Korean official record') && idxEnAll.noscriptHtml.includes('<summary') && idxEnAll.noscriptHtml.includes('Original Korean name') && idxEnAll.noscriptHtml.includes('<strong>Ring</strong>') && idxEnAll.noscriptHtml.includes('Lead ring (TEST)'), 'badge row');
+  check('English all-records view lists English-origin rows first', idxEnAll.noscriptHtml.indexOf('Lead ring (TEST)') < idxEnAll.noscriptHtml.indexOf('Korean official record'), 'order');
+  check('English all-records view toggles back to English-only', idxEnAll.noscriptHtml.includes('English-language records only (1)') && idxEnAll.noscriptHtml.includes('aria-current="false"'), 'toggle back');
+  equal('English all-records view keeps the clean canonical', idxEnAll.canonical, 'https://portal.82shops.com/en/direct-buy');
+  const idxJa = directBuyIndexMeta(englishHubRows, 'ja', 'https://portal.82shops.com', { facets: directBuyFacets(englishHubRows) });
   equal('ja direct-buy is noindex and shows the English page', `${idxJa.robots}:${idxJa.title.includes('Hazardous substances')}`, 'noindex, follow:true');
+  check('ja direct-buy fallback carries no Korean characters in its default view', !/[\uac00-\ud7a3]/.test(idxJa.noscriptHtml), (idxJa.noscriptHtml.match(/[\uac00-\ud7a3]+/g) || []).slice(0, 3).join('|'));
+  const idxKo = directBuyIndexMeta(englishHubRows, 'ko', 'https://portal.82shops.com', { facets: directBuyFacets(englishHubRows) });
+  check('Korean page lists every record without a language toggle', idxKo.noscriptHtml.includes('테스트 반지') && idxKo.noscriptHtml.includes('Lead ring (TEST)') && !idxKo.noscriptHtml.includes('englishOnly='), 'ko view');
+  const enCopy = directBuyCopy('en');
+  check('English direct-buy copy carries no Korean characters', !/[\uac00-\ud7a3]/.test(JSON.stringify(enCopy)), (JSON.stringify(enCopy).match(/[\uac00-\ud7a3]+/g) || []).slice(0, 3).join('|'));
+  check('ja/zh/es/de fall back to the same English copy', ['ja', 'zh', 'es', 'de'].every((code) => directBuyCopy(code as 'ja') === enCopy));
 
   const hubMeta = directBuyHubMeta('platform', 'aliexpress', allHubRows, 'ko', 'https://portal.82shops.com');
   equal('hub canonical', hubMeta.canonical, 'https://portal.82shops.com/direct-buy/platform/aliexpress');
@@ -1139,9 +1216,12 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   check('hub H1 names the platform', hubMeta.noscriptHtml.includes('<h1') && hubMeta.noscriptHtml.includes('알리익스프레스'), hubMeta.noscriptHtml.slice(0, 400));
   const thinHub = directBuyHubMeta('platform', 'temu', thinRows, 'ko', 'https://portal.82shops.com');
   equal('hub <3 rows is noindex', thinHub.robots, 'noindex, follow');
-  const hubEn = directBuyHubMeta('substance', 'cadmium', allHubRows, 'en', 'https://portal.82shops.com');
+  const hubEn = directBuyHubMeta('substance', 'cadmium', englishHubRows, 'en', 'https://portal.82shops.com');
   check('English substance hub names cadmium and is indexable', hubEn.title.includes('Cadmium') && hubEn.robots.startsWith('index, follow'), hubEn.title);
   check('hub JSON-LD has Dataset + ItemList', hubEn.jsonLd.length === 2 && hubEn.jsonLd[0]['@type'] === 'Dataset');
+  check('English hub default view carries no Korean characters', !/[\uac00-\ud7a3]/.test(hubEn.noscriptHtml), (hubEn.noscriptHtml.match(/[\uac00-\ud7a3]+/g) || []).slice(0, 3).join('|'));
+  const hubEnAll = directBuyHubMeta('substance', 'cadmium', englishHubRows, 'en', 'https://portal.82shops.com', { englishOnly: false });
+  check('English hub with Korean agencies shows the badge and folded original', hubEnAll.noscriptHtml.includes('Korean official record') && hubEnAll.noscriptHtml.includes('Original Korean name'), 'hub all');
 }
 
 // ---------------------------------------------------------------------------

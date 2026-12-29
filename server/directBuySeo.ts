@@ -12,15 +12,24 @@
  * the full seven-field summary table, the explanation and the official source
  * links. Query filter URLs (`?platform=temu`) always canonicalise to the clean
  * hub path, so filtering never creates new addresses for a search engine.
+ *
+ * Language separation: the Korean page lists every record. An English-language
+ * page (en, and the ja/zh/es/de English fallback) lists the English-origin
+ * records (EU Safety Gate) by default and keeps the Korean agency records
+ * (소비자24) behind an explicit scope toggle (`?englishOnly=0`); when those are
+ * included, each one shows an English item name, a “Korean official record”
+ * badge and the original Korean name folded into a collapsible line. Every
+ * other UI string on those pages is English — no Korean copy leaks through.
  */
 import type { UILanguage } from '../src/types';
 import { LICENCE_SCOPE, LICENCE_URL, SITE_NAME } from '../src/data/siteConfig';
-import { directBuyCopy } from '../src/data/directBuyCopy';
+import { directBuyCopy, type DirectBuyCopy } from '../src/data/directBuyCopy';
 import { ENGLISH_ONLY_NOTE } from '../src/data/portalP1Copy';
 import {
   directBuyAgencyLabel,
   directBuyCategoryLabel,
   directBuyPlatformLabel,
+  directBuyRowItemEn,
   directBuySubstanceLabel,
   type DirectBuyRow,
 } from '../src/data/directBuy';
@@ -35,11 +44,15 @@ import {
 import {
   DIRECT_BUY_HUB_MIN_RECORDS,
   DIRECT_BUY_PAGE_SIZE,
+  directBuyCounts,
   directBuyFacets,
   directBuyHubLabel,
   directBuyHubMatches,
   directBuyIndexedHubs,
   filterDirectBuyRows,
+  orderDirectBuyRows,
+  resolveEnglishOnly,
+  type DirectBuyCounts,
   type DirectBuyFacetItem,
   type DirectBuyFacets,
   type DirectBuyFilter,
@@ -93,6 +106,29 @@ function rowAgency(row: DirectBuyRow, lang: UILanguage): string {
   return directBuyAgencyLabel(row.agencyKey, row.agencyPublished, 'en');
 }
 
+/**
+ * Product cell. On a Korean page: 품목 + 제품명 as published. On an English
+ * page: an English-origin record as published; a Korean agency record with its
+ * English item name, a “Korean official record” badge and the original Korean
+ * name inside a collapsed `<details>` line.
+ */
+function rowItemCell(row: DirectBuyRow, lang: UILanguage, copy: DirectBuyCopy): string {
+  if (!isKo(lang) && row.originalLang === 'ko') {
+    const itemEn = directBuyRowItemEn(row);
+    const original = row.productName
+      ? `<details style="margin-top:2px"><summary style="cursor:pointer;color:${MUTED};font-size:11px">${escapeHtml(
+          copy.originalNameLabel
+        )}</summary><span lang="ko" style="color:${MUTED}">${escapeHtml(clip(row.productName, 140))}</span></details>`
+      : '';
+    return `<strong>${escapeHtml(itemEn || '—')}</strong> <span style="display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;border:1px solid #cbd5e1;font-size:11px;color:${MUTED};white-space:nowrap">${escapeHtml(
+      copy.koreanBadge
+    )}</span>${original}`;
+  }
+  return `<strong>${escapeHtml(row.item || '—')}</strong><br/><span style="color:${MUTED}">${escapeHtml(
+    clip(row.productName || '', 64)
+  )}</span>`;
+}
+
 /** The seven-field GEO summary table — plain HTML, no JS needed. */
 function tableHtml(rows: DirectBuyRow[], lang: UILanguage, origin: string, caption: string): string {
   const copy = directBuyCopy(lang);
@@ -113,9 +149,11 @@ function tableHtml(rows: DirectBuyRow[], lang: UILanguage, origin: string, capti
       return `
     <tr>
       <td style="padding:6px 8px;border-bottom:1px solid ${LINE}">${escapeHtml(rowPlatforms(row, lang))}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid ${LINE};max-width:300px;overflow-wrap:anywhere"><strong>${escapeHtml(row.item || '—')}</strong><br/><span style="color:${MUTED}">${escapeHtml(
-        clip(row.productName || '', 64)
-      )}</span></td>
+      <td style="padding:6px 8px;border-bottom:1px solid ${LINE};max-width:300px;overflow-wrap:anywhere">${rowItemCell(
+        row,
+        lang,
+        copy
+      )}</td>
       <td style="padding:6px 8px;border-bottom:1px solid ${LINE}">${escapeHtml(rowSubstances(row, lang))}</td>
       <td style="padding:6px 8px;border-bottom:1px solid ${LINE};font-variant-numeric:tabular-nums">${escapeHtml(measure)}</td>
       <td style="padding:6px 8px;border-bottom:1px solid ${LINE};white-space:nowrap">${escapeHtml(rowAgency(row, lang))}</td>
@@ -139,6 +177,19 @@ function tableHtml(rows: DirectBuyRow[], lang: UILanguage, origin: string, capti
   </table></div>`;
 }
 
+/** Same query-string rules as the API (`englishOnly=0` is the non-default scope). */
+function pageUrl(baseUrl: string, filter: DirectBuyFilter, page: number): string {
+  const params = new URLSearchParams();
+  if (filter.platform) params.set('platform', filter.platform);
+  if (filter.substance) params.set('substance', filter.substance);
+  if (filter.category) params.set('category', filter.category);
+  if (filter.q) params.set('q', filter.q);
+  if (filter.englishOnly === false) params.set('englishOnly', '0');
+  if (page > 1) params.set('page', String(page));
+  const query = params.toString();
+  return query ? `${baseUrl}?${query}` : baseUrl;
+}
+
 /** Quick filter chips: platform / substance / category, with global counts. */
 function chipHtml(
   facets: DirectBuyFacets,
@@ -153,7 +204,8 @@ function chipHtml(
     const chips = items
       .map((item) => {
         const active = (filter as Record<string, string | undefined>)[param] === item.key;
-        const href = `${baseUrl}?${param}=${encodeURIComponent(item.key)}`;
+        const next: DirectBuyFilter = { ...filter, [param]: active ? undefined : item.key };
+        const href = pageUrl(baseUrl, next, 1);
         return `<a href="${escapeHtml(href)}" style="display:inline-block;margin:0 6px 6px 0;padding:3px 10px;border-radius:999px;border:1px solid ${
           active ? ACCENT : '#cbd5e1'
         };background:${active ? '#dbeafe' : '#fff'};color:${active ? ACCENT : INK};text-decoration:none;font-size:12px">${escapeHtml(
@@ -165,7 +217,11 @@ function chipHtml(
       title
     )}</span>${chips}</div>`;
   };
-  const allHref = `${baseUrl}`;
+  const allHref = pageUrl(
+    baseUrl,
+    { ...filter, platform: undefined, substance: undefined, category: undefined, q: undefined },
+    1
+  );
   return `<nav aria-label="${escapeHtml(isKo(lang) ? '빠른 필터' : 'Quick filters')}" style="margin:12px 0 6px">
     <div style="margin:0 0 4px"><a href="${escapeHtml(allHref)}" style="display:inline-block;padding:3px 10px;border-radius:999px;border:1px solid ${
       !filter.platform && !filter.substance && !filter.category ? ACCENT : '#cbd5e1'
@@ -174,6 +230,35 @@ function chipHtml(
     ${group(copy.chipSubstance, 'substance', facets.substances, (key) => directBuySubstanceLabel(key, lang))}
     ${group(copy.chipCategory, 'category', facets.categories, (key) => directBuyCategoryLabel(key, lang))}
   </nav>`;
+}
+
+/**
+ * Scope toggle for English-language pages: English-language records only (the
+ * default) vs. including the Korean agency records. On the Korean page it
+ * renders nothing — everything is listed there.
+ */
+function scopeToggleHtml(
+  counts: DirectBuyCounts,
+  filter: DirectBuyFilter,
+  lang: UILanguage,
+  baseUrl: string
+): string {
+  if (isKo(lang)) return '';
+  const copy = directBuyCopy(lang);
+  const englishOnly = filter.englishOnly !== false;
+  const englishHref = pageUrl(baseUrl, { ...filter, englishOnly: true }, 1);
+  const allHref = pageUrl(baseUrl, { ...filter, englishOnly: false }, 1);
+  const link = (href: string, label: string, active: boolean) =>
+    `<a href="${escapeHtml(href)}" aria-current="${active ? 'true' : 'false'}" style="display:inline-block;margin:0 6px 6px 0;padding:4px 11px;border-radius:999px;border:1px solid ${
+      active ? ACCENT : '#cbd5e1'
+    };background:${active ? '#dbeafe' : '#fff'};color:${active ? ACCENT : INK};text-decoration:none;font-size:12px;font-weight:${
+      active ? 600 : 400
+    }">${escapeHtml(label)}</a>`;
+  return `<nav aria-label="${escapeHtml('Record language')}" style="margin:10px 0 2px">${link(
+    englishHref,
+    copy.scopeEnglish(counts.english),
+    englishOnly
+  )}${link(allHref, copy.scopeIncludeKorean(counts.korean), !englishOnly)}</nav>`;
 }
 
 function hubLinksHtml(rows: DirectBuyRow[], lang: UILanguage, origin: string, activeKey?: string): string {
@@ -242,8 +327,23 @@ function datasetJsonLd(
   };
 }
 
-function itemListJsonLd(rows: DirectBuyRow[], lang: UILanguage, name: string): Record<string, unknown> {
+/** One ItemList entry name, in the page language only (no Korean on English pages). */
+function listItemName(row: DirectBuyRow, lang: UILanguage): string {
   const ko = isKo(lang);
+  const measure = ko ? row.measure.ko : row.measure.en;
+  if (!ko && row.originalLang === 'ko') {
+    return clip(
+      `${rowPlatforms(row, lang)} · ${directBuyRowItemEn(row)} — ${rowSubstances(row, lang)} · ${measure}`,
+      160
+    );
+  }
+  return clip(
+    `${rowPlatforms(row, lang)} · ${row.item} ${row.productName} — ${rowSubstances(row, lang)} · ${measure}`,
+    160
+  );
+}
+
+function itemListJsonLd(rows: DirectBuyRow[], lang: UILanguage, name: string): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
@@ -252,12 +352,7 @@ function itemListJsonLd(rows: DirectBuyRow[], lang: UILanguage, name: string): R
     itemListElement: rows.map((row, index) => ({
       '@type': 'ListItem',
       position: index + 1,
-      name: clip(
-        `${rowPlatforms(row, lang)} · ${row.item} ${row.productName} — ${rowSubstances(row, lang)} · ${
-          ko ? row.measure.ko : row.measure.en
-        }`,
-        160
-      ),
+      name: listItemName(row, lang),
       url: row.sourceUrl,
     })),
   };
@@ -277,17 +372,6 @@ function faqJsonLd(lang: UILanguage): Record<string, unknown> {
   };
 }
 
-function pageUrl(baseUrl: string, filter: DirectBuyFilter, page: number): string {
-  const params = new URLSearchParams();
-  if (filter.platform) params.set('platform', filter.platform);
-  if (filter.substance) params.set('substance', filter.substance);
-  if (filter.category) params.set('category', filter.category);
-  if (filter.q) params.set('q', filter.q);
-  if (page > 1) params.set('page', String(page));
-  const query = params.toString();
-  return query ? `${baseUrl}?${query}` : baseUrl;
-}
-
 /**
  * `/direct-buy` and `/:lang/direct-buy`.
  *
@@ -304,16 +388,25 @@ export function directBuyIndexMeta(
   const suffix = '/direct-buy';
   const canonical = `${origin}${pathIn(lang, suffix)}`;
   const baseUrl = canonical;
-  const filter = options.filter || {};
   const ko = isKo(lang);
-  const englishOnly = ENGLISH_ONLY_NOTE[lang];
+  const englishOnly = resolveEnglishOnly(lang, options.filter?.englishOnly);
+  const filter: DirectBuyFilter = ko
+    ? { ...(options.filter || {}), englishOnly: undefined }
+    : { ...(options.filter || {}), englishOnly };
+  const englishOnlyNote = ENGLISH_ONLY_NOTE[lang];
 
+  // The scope decides which records are on the page: Korean lists everything;
+  // an English page lists English-origin records unless it was asked to
+  // include the Korean agency rows.
+  const scopeRows = englishOnly ? rows.filter((row) => row.originalLang === 'en') : rows;
+  const counts = directBuyCounts(rows);
   const filtered = filterDirectBuyRows(rows, filter);
-  const facets = options.facets || directBuyFacets(rows);
+  const ordered = orderDirectBuyRows(filtered, lang);
+  const facets = ko ? options.facets || directBuyFacets(rows) : directBuyFacets(scopeRows);
   const perPage = Math.min(Math.max(options.perPage || DIRECT_BUY_PAGE_SIZE, 1), 200);
-  const pages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const pages = Math.max(1, Math.ceil(ordered.length / perPage));
   const page = Math.min(Math.max(options.page || 1, 1), pages);
-  const pageRows = filtered.slice((page - 1) * perPage, page * perPage);
+  const pageRows = ordered.slice((page - 1) * perPage, page * perPage);
 
   const pagination =
     pages > 1
@@ -335,21 +428,22 @@ export function directBuyIndexMeta(
     <p style="font-size:15px;font-weight:600;color:${ACCENT};margin:0 0 10px">${escapeHtml(copy.subtitle)}</p>
     <p style="font-size:14px;color:${MUTED};margin:0 0 12px">${escapeHtml(copy.summaryLine)}</p>
     ${
-      englishOnly
-        ? `<p style="font-size:12px;color:#92400e;margin:0 0 10px">${escapeHtml(englishOnly)}</p>`
+      englishOnlyNote
+        ? `<p style="font-size:12px;color:#92400e;margin:0 0 10px">${escapeHtml(englishOnlyNote)}</p>`
         : ''
     }
     ${chipHtml(facets, filter, lang, origin, baseUrl)}
+    ${scopeToggleHtml(counts, filter, lang, baseUrl)}
     <p style="font-size:12px;color:${MUTED};margin:6px 0 10px">${escapeHtml(
-      copy.showingLine(pageRows.length, filtered.length)
-    )} · ${escapeHtml(copy.totalLine(rows.length))}</p>
+      copy.scopeLine(pageRows.length, ordered.length, counts.all, counts.english, counts.korean)
+    )}</p>
     ${
       pageRows.length
         ? tableHtml(pageRows, lang, origin, copy.tableCaption)
         : `<p>${escapeHtml(copy.empty)}</p>`
     }
     ${pagination}
-    ${hubLinksHtml(rows, lang, origin)}
+    ${hubLinksHtml(scopeRows, lang, origin)}
     ${sectionTitle(copy.howToReadTitle)}
     <ul style="font-size:13px;color:${MUTED};padding-left:20px">${copy.howToRead
       .map((item) => `<li>${escapeHtml(item)}</li>`)
@@ -413,7 +507,7 @@ export function directBuyIndexMeta(
           'Korea direct purchase recall',
         ],
     jsonLd: [
-      datasetJsonLd(filtered, lang, origin, canonical, copy.indexTitle, description),
+      datasetJsonLd(ordered, lang, origin, canonical, copy.indexTitle, description),
       itemListJsonLd(listRows, lang, copy.indexTitle),
       faqJsonLd(lang),
     ],
@@ -425,19 +519,28 @@ export function directBuyIndexMeta(
  * `/direct-buy/{platform|substance|category}/{key}` — hub pages.
  * A hub is indexable only in ko/en and only when it carries at least
  * DIRECT_BUY_HUB_MIN_RECORDS rows (the same gate the sitemap uses).
+ * English-language hubs follow the same scope rule as the index.
  */
 export function directBuyHubMeta(
   kind: 'platform' | 'substance' | 'category',
   key: string,
   rows: DirectBuyRow[],
   lang: UILanguage,
-  origin: string
+  origin: string,
+  options: { englishOnly?: boolean } = {}
 ): PageMeta {
   const copy = directBuyCopy(lang);
   const ko = isKo(lang);
   const suffix = `/direct-buy/${kind}/${key}`;
   const canonical = `${origin}${pathIn(lang, suffix)}`;
-  const matched = directBuyHubMatches(rows, kind, key);
+  const baseUrl = canonical;
+  const englishOnly = resolveEnglishOnly(lang, options.englishOnly);
+  const filter: DirectBuyFilter = ko ? {} : { englishOnly };
+  const matchedAll = directBuyHubMatches(rows, kind, key);
+  const scopeRows = englishOnly ? rows.filter((row) => row.originalLang === 'en') : rows;
+  const matched = englishOnly ? matchedAll.filter((row) => row.originalLang === 'en') : matchedAll;
+  const ordered = orderDirectBuyRows(matched, lang);
+  const counts = directBuyCounts(matchedAll);
   const displayName = directBuyHubLabel(kind, key, lang);
   const heading =
     kind === 'platform'
@@ -447,12 +550,12 @@ export function directBuyHubMeta(
       : copy.categoryHubTitle(displayName);
   const lead =
     kind === 'platform'
-      ? copy.platformHubLead(displayName, matched.length)
+      ? copy.platformHubLead(displayName, matchedAll.length)
       : kind === 'substance'
-      ? copy.substanceHubLead(displayName, matched.length)
-      : copy.categoryHubLead(displayName, matched.length);
+      ? copy.substanceHubLead(displayName, matchedAll.length)
+      : copy.categoryHubLead(displayName, matchedAll.length);
 
-  const shown = matched.slice(0, DIRECT_BUY_PAGE_SIZE);
+  const shown = ordered.slice(0, DIRECT_BUY_PAGE_SIZE);
   const pageTitle = clip(`${heading} | 82OPEN`, 115);
   const description = clip(`${lead} ${copy.subtitle} · 82OPEN`, 300);
 
@@ -465,13 +568,17 @@ export function directBuyHubMeta(
     <p style="font-size:13px;margin:0 0 10px"><a href="${escapeHtml(`${origin}${pathIn(lang, '/direct-buy')}`)}" style="color:${ACCENT}">← ${escapeHtml(
       copy.hubBackToIndex
     )}</a></p>
+    ${scopeToggleHtml(counts, filter, lang, baseUrl)}
+    <p style="font-size:12px;color:${MUTED};margin:2px 0 8px">${escapeHtml(
+      copy.scopeLine(shown.length, ordered.length, counts.all, counts.english, counts.korean)
+    )}</p>
     ${
       shown.length
         ? tableHtml(shown, lang, origin, copy.tableCaption)
         : `<p>${escapeHtml(copy.empty)}</p>`
     }
-    ${matched.length > shown.length ? `<p style="font-size:12px;color:${MUTED}">${escapeHtml(copy.showingLine(shown.length, matched.length))}</p>` : ''}
-    ${hubLinksHtml(rows, lang, origin, `${kind}:${key}`)}
+    ${ordered.length > shown.length ? `<p style="font-size:12px;color:${MUTED}">${escapeHtml(copy.showingLine(shown.length, ordered.length))}</p>` : ''}
+    ${hubLinksHtml(scopeRows, lang, origin, `${kind}:${key}`)}
     ${sectionTitle(copy.howToReadTitle)}
     <ul style="font-size:13px;color:${MUTED};padding-left:20px">${copy.howToRead
       .slice(0, 3)
@@ -487,7 +594,7 @@ export function directBuyHubMeta(
     </p>
     <p style="font-size:12px;color:${MUTED}">${escapeHtml(LICENCE_SCOPE[lang])}</p>`;
 
-  const indexable = matched.length >= DIRECT_BUY_HUB_MIN_RECORDS && isIndexableLanguage(lang);
+  const indexable = matchedAll.length >= DIRECT_BUY_HUB_MIN_RECORDS && isIndexableLanguage(lang);
 
   return {
     lang,
@@ -498,7 +605,7 @@ export function directBuyHubMeta(
     robots: indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow',
     ogType: 'website',
     jsonLd: [
-      datasetJsonLd(matched, lang, origin, canonical, heading, description),
+      datasetJsonLd(ordered, lang, origin, canonical, heading, description),
       itemListJsonLd(shown.slice(0, 30), lang, heading),
     ],
     noscriptHtml: shell(inner),

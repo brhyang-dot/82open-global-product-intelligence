@@ -15,6 +15,7 @@ import {
   directBuyAgencyLabel,
   directBuyCategoryLabel,
   directBuyPlatformLabel,
+  directBuyRowItemEn,
   directBuySubstanceLabel,
   type DirectBuyCategoryId,
   type DirectBuyMeasure,
@@ -37,6 +38,13 @@ export interface DirectBuyRowView {
   rawResult: string;
   sourceUrl: string;
   recallId?: string;
+  originalLang: 'ko' | 'en';
+}
+
+interface Counts {
+  all: number;
+  english: number;
+  korean: number;
 }
 
 interface FacetItem {
@@ -59,6 +67,8 @@ interface HubRef {
 interface DirectBuyResponse {
   total: number;
   grandTotal: number;
+  counts: Counts;
+  englishOnly: boolean;
   page: number;
   pages: number;
   limit: number;
@@ -81,22 +91,28 @@ interface FilterState {
   category: string;
   q: string;
   page: number;
+  /** English-language pages: true = English-origin records only (the default); false = include Korean agency records. */
+  englishOnly: boolean;
 }
 
-function readFilter(): FilterState {
-  if (typeof window === 'undefined') return { platform: '', substance: '', category: '', q: '', page: 1 };
+function readFilter(lang: UILanguage): FilterState {
+  const base: FilterState = { platform: '', substance: '', category: '', q: '', page: 1, englishOnly: lang !== 'ko' };
+  if (typeof window === 'undefined') return base;
   const params = new URLSearchParams(window.location.search);
   const page = Number(params.get('page'));
   return {
+    ...base,
     platform: params.get('platform') || '',
     substance: params.get('substance') || '',
     category: params.get('category') || '',
     q: params.get('q') || '',
     page: Number.isFinite(page) && page > 0 ? Math.floor(page) : 1,
+    // `englishOnly=0` is the only non-default value; the Korean page always lists everything.
+    englishOnly: lang !== 'ko' && params.get('englishOnly') !== '0',
   };
 }
 
-function writeFilter(next: FilterState): void {
+function writeFilter(next: FilterState, lang: UILanguage): void {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
   const put = (key: string, value: string) => {
@@ -108,6 +124,7 @@ function writeFilter(next: FilterState): void {
   put('category', next.category);
   put('q', next.q);
   put('page', next.page > 1 ? String(next.page) : '');
+  put('englishOnly', lang !== 'ko' && !next.englishOnly ? '0' : '');
   window.history.replaceState({}, '', `${url.pathname}${url.search}`);
 }
 
@@ -116,15 +133,15 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
   const ko = lang === 'ko';
   const prefix = langPrefix(lang);
 
-  const [filter, setFilter] = useState<FilterState>(() => readFilter());
+  const [filter, setFilter] = useState<FilterState>(() => readFilter(lang));
   const [data, setData] = useState<DirectBuyResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  // Reset the local filter when a hub page is opened.
+  // Reset the local filter when a hub page or the language is opened.
   useEffect(() => {
-    setFilter({ platform: '', substance: '', category: '', q: '', page: 1 });
-  }, [hub?.kind, hub?.key]);
+    setFilter(readFilter(lang));
+  }, [hub?.kind, hub?.key, lang]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,6 +157,7 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
       if (filter.category) params.set('category', filter.category);
       if (filter.q) params.set('q', filter.q);
     }
+    if (lang !== 'ko') params.set('englishOnly', filter.englishOnly ? '1' : '0');
     params.set('page', String(filter.page));
     params.set('lang', lang === 'ko' ? 'ko' : 'en');
     fetch(`/api/direct-buy?${params.toString()}`, { signal: controller.signal })
@@ -152,13 +170,16 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
     return () => controller.abort();
   }, [lang, hub, filter]);
 
-  const applyFilter = useCallback((patch: Partial<FilterState>) => {
-    setFilter((prev) => {
-      const next = { ...prev, ...patch, page: patch.page ?? 1 };
-      writeFilter(next);
-      return next;
-    });
-  }, []);
+  const applyFilter = useCallback(
+    (patch: Partial<FilterState>) => {
+      setFilter((prev) => {
+        const next = { ...prev, ...patch, page: patch.page ?? 1 };
+        writeFilter(next, lang);
+        return next;
+      });
+    },
+    [lang]
+  );
 
   const basePath = hub
     ? `${prefix}/direct-buy/${hub.kind}/${encodeURIComponent(hub.key)}`
@@ -343,11 +364,38 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
         </section>
       )}
 
+      {!ko && data && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Record language">
+          <button
+            type="button"
+            aria-pressed={filter.englishOnly}
+            onClick={() => applyFilter({ englishOnly: true })}
+            className={`px-3 py-1 rounded-full text-xs border cursor-pointer transition-colors ${
+              filter.englishOnly
+                ? 'border-blue-700 bg-blue-50 text-blue-700 font-semibold'
+                : 'border-slate-300 bg-white text-slate-700 hover:border-blue-400'
+            }`}
+          >
+            {copy.scopeEnglish(data.counts.english)}
+          </button>
+          <button
+            type="button"
+            aria-pressed={!filter.englishOnly}
+            onClick={() => applyFilter({ englishOnly: false })}
+            className={`px-3 py-1 rounded-full text-xs border cursor-pointer transition-colors ${
+              !filter.englishOnly
+                ? 'border-blue-700 bg-blue-50 text-blue-700 font-semibold'
+                : 'border-slate-300 bg-white text-slate-700 hover:border-blue-400'
+            }`}
+          >
+            {copy.scopeIncludeKorean(data.counts.korean)}
+          </button>
+        </div>
+      )}
+
       <p className="text-xs text-slate-500">
         {data ? (
-          <>
-            {copy.totalLine(data.grandTotal)} · {copy.showingLine(rows.length, data.total)}
-          </>
+          copy.scopeLine(rows.length, data.total, data.counts.all, data.counts.english, data.counts.korean)
         ) : loading ? (
           ko ? '불러오는 중…' : 'Loading…'
         ) : null}
@@ -385,8 +433,29 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
                       : 'Not stated'}
                   </td>
                   <td className="px-2.5 py-2">
-                    <div className="font-semibold text-slate-900">{row.item || '—'}</div>
-                    <div className="text-slate-600 leading-snug break-words max-w-[260px] [overflow-wrap:anywhere]">{row.productName}</div>
+                    {!ko && row.originalLang === 'ko' ? (
+                      <>
+                        <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                          <span>{directBuyRowItemEn(row)}</span>
+                          <span className="inline-block rounded-full border border-slate-300 px-1.5 text-[10px] font-normal text-slate-500 whitespace-nowrap">
+                            {copy.koreanBadge}
+                          </span>
+                        </div>
+                        {row.productName && (
+                          <details className="mt-0.5">
+                            <summary className="cursor-pointer text-[11px] text-slate-500">{copy.originalNameLabel}</summary>
+                            <span lang="ko" className="text-slate-500 leading-snug break-words max-w-[260px] [overflow-wrap:anywhere]">
+                              {row.productName}
+                            </span>
+                          </details>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className="font-semibold text-slate-900">{row.item || '—'}</div>
+                        <div className="text-slate-600 leading-snug break-words max-w-[260px] [overflow-wrap:anywhere]">{row.productName}</div>
+                      </>
+                    )}
                   </td>
                   <td className="px-2.5 py-2 text-slate-800">
                     {row.substanceIds.length

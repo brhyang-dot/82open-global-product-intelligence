@@ -101,7 +101,7 @@ export async function listAllDirectBuyDocuments(
   token: string,
   options: { max?: number; pageSize?: number; refresh?: boolean } = {}
 ): Promise<Array<{ id: string; record: DirectBuyRecord }>> {
-  const max = options.max ?? 5000;
+  const max = options.max ?? 20000;
   const pageSize = Math.min(Math.max(options.pageSize ?? 300, 1), 500);
   const cacheKey = token.slice(-12);
   const now = Date.now();
