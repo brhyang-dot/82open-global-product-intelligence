@@ -377,7 +377,7 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} className="border-b border-slate-100 align-top">
-                  <td className="px-2.5 py-2 whitespace-nowrap text-slate-800">
+                  <td className="px-2.5 py-2 text-slate-800">
                     {row.platformIds.length
                       ? row.platformIds.slice(0, 3).map((id) => directBuyPlatformLabel(id, lang)).join(' · ')
                       : ko
@@ -386,7 +386,7 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
                   </td>
                   <td className="px-2.5 py-2">
                     <div className="font-semibold text-slate-900">{row.item || '—'}</div>
-                    <div className="text-slate-600 leading-snug break-words max-w-[300px] [overflow-wrap:anywhere]">{row.productName}</div>
+                    <div className="text-slate-600 leading-snug break-words max-w-[260px] [overflow-wrap:anywhere]">{row.productName}</div>
                   </td>
                   <td className="px-2.5 py-2 text-slate-800">
                     {row.substanceIds.length
@@ -395,7 +395,7 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
                       ? '원문 확인'
                       : 'See source'}
                   </td>
-                  <td className="px-2.5 py-2 tabular-nums text-slate-900 whitespace-nowrap">
+                  <td className="px-2.5 py-2 tabular-nums text-slate-900 max-w-[240px] break-words">
                     {ko ? row.measure.ko : row.measure.en}
                   </td>
                   <td className="px-2.5 py-2 whitespace-nowrap text-slate-800">

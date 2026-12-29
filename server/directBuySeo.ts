@@ -112,7 +112,7 @@ function tableHtml(rows: DirectBuyRow[], lang: UILanguage, origin: string, capti
       const measure = ko ? row.measure.ko : row.measure.en;
       return `
     <tr>
-      <td style="padding:6px 8px;border-bottom:1px solid ${LINE};white-space:nowrap">${escapeHtml(rowPlatforms(row, lang))}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid ${LINE}">${escapeHtml(rowPlatforms(row, lang))}</td>
       <td style="padding:6px 8px;border-bottom:1px solid ${LINE};max-width:300px;overflow-wrap:anywhere"><strong>${escapeHtml(row.item || '—')}</strong><br/><span style="color:${MUTED}">${escapeHtml(
         clip(row.productName || '', 64)
       )}</span></td>
