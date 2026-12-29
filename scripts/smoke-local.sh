@@ -60,6 +60,22 @@ echo "  check form:     $(printf '%s' "$CHECK_HTML" | grep -c 'method="get"')"
 echo "  check robots:   $(printf '%s' "$CHECK_HTML" | grep -o 'name="robots" content="[^"]*"' | head -1)"
 echo "  check result robots: $(curl -s --max-time 15 "http://localhost:$PORT/check?q=ZP4620" | grep -o 'name="robots" content="[^"]*"' | head -1)"
 SM_P1=$(curl -s --max-time 15 "http://localhost:$PORT/sitemap.xml")
+echo "== direct-buy hub (cross-border safety) =="
+for path in /direct-buy /en/direct-buy /direct-buy/platform/temu /direct-buy/substance/cadmium /direct-buy/category/jewelry; do
+  check "$(get "$path")" 200 "$path"
+done
+check "$(get /direct-buy/platform/not-a-hub)" 404 "unknown direct-buy hub -> 404"
+check "$(get /ja/direct-buy)" 200 "/ja/direct-buy"
+DB_HTML=$(curl -s --max-time 15 "http://localhost:$PORT/direct-buy")
+echo "  direct-buy h1:       $(printf '%s' "$DB_HTML" | grep -c '해외직구 유해물질 — 사기 전 1초 체크')"
+echo "  direct-buy robots:   $(printf '%s' "$DB_HTML" | grep -o 'name="robots" content="[^"]*"' | head -1)"
+echo "  direct-buy canonical:$(printf '%s' "$DB_HTML" | grep -o 'rel="canonical" href="[^"]*"' | head -1)"
+echo "  direct-buy jsonld Dataset/ItemList/FAQPage: $(printf '%s' "$DB_HTML" | grep -o '\"@type\":\"\(Dataset\|ItemList\|FAQPage\)\"' | sort -u | tr '\n' ' ')"
+echo "  direct-buy vow link: $(printf '%s' "$DB_HTML" | grep -c 'https://vow.ai.kr/ask')"
+DB_FILTER_HTML=$(curl -s --max-time 15 "http://localhost:$PORT/direct-buy?platform=temu")
+echo "  filtered canonical (want /direct-buy): $(printf '%s' "$DB_FILTER_HTML" | grep -o 'rel="canonical" href="[^"]*"' | head -1)"
+echo "  direct-buy sitemap URLs (empty store=0): $(printf '%s' "$SM_P1" | grep -c '/direct-buy')"
+
 echo "  sitemap stats/check URLs: $(printf '%s' "$SM_P1" | grep -c -E '<loc>[^<]*/(stats|check)</loc>')"
 echo "  sitemap ja stats (want 0): $(printf '%s' "$SM_P1" | grep -c '/ja/stats')"
 

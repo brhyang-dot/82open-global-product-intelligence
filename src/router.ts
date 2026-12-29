@@ -28,6 +28,8 @@ export interface RouteState {
   recallId?: string | null;
   /** `/recall/brand/:key` and `/recall/model/:key` — brand and model hubs. */
   recallHub?: { kind: 'brand' | 'model'; key: string } | null;
+  /** `/direct-buy/platform/:key`, `/direct-buy/substance/:key`, `/direct-buy/category/:key`. */
+  directBuyHub?: { kind: 'platform' | 'substance' | 'category'; key: string } | null;
 }
 
 const VIEW_SEGMENTS: Record<string, AppView> = {
@@ -118,6 +120,22 @@ export function parseRoute(pathname: string, search: string): RouteState {
     return { lang, view: 'recall', productId: null, q, recallId: rest[1] || null, recallHub: null };
   }
 
+  // Cross-border shopping hazards: /direct-buy and its platform/substance/category hubs.
+  if (rest[0] === 'direct-buy') {
+    if ((rest[1] === 'platform' || rest[1] === 'substance' || rest[1] === 'category') && rest[2]) {
+      return {
+        lang,
+        view: 'directBuy',
+        productId: null,
+        q,
+        recallId: null,
+        recallHub: null,
+        directBuyHub: { kind: rest[1], key: rest[2] },
+      };
+    }
+    return { lang, view: 'directBuy', productId: null, q, recallId: null, recallHub: null, directBuyHub: null };
+  }
+
   // /01/{gtin}: the server answers with a 301 to the dossier. If JavaScript
   // routing ever sees it first, fall back to a catalog search on that barcode.
   if (rest[0] === '01' && rest[1]) {
@@ -139,6 +157,7 @@ export function productPath(id: string, lang: UILanguage = DEFAULT_LANGUAGE): st
 export function viewPath(view: AppView, lang: UILanguage = DEFAULT_LANGUAGE): string {
   const prefix = langPrefix(lang);
   if (view === 'catalog' || view === 'notfound') return prefix || '/';
+  if (view === 'directBuy') return `${prefix}/direct-buy`;
   return `${prefix}/${view}`;
 }
 
@@ -158,6 +177,13 @@ export function routePath(state: RouteState): string {
     }
     if (state.recallId) return `${prefix}/recall/${encodeURIComponent(state.recallId)}`;
     return `${prefix}/recall`;
+  }
+  if (state.view === 'directBuy') {
+    const prefix = langPrefix(state.lang);
+    if (state.directBuyHub) {
+      return `${prefix}/direct-buy/${state.directBuyHub.kind}/${encodeURIComponent(state.directBuyHub.key)}`;
+    }
+    return `${prefix}/direct-buy`;
   }
   if (state.view === 'catalog') return searchPath(state.q, state.lang);
   return viewPath(state.view, state.lang);

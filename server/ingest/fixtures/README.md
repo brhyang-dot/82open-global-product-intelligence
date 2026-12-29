@@ -29,3 +29,18 @@ Notes:
 - `cpsc_sample.json` is the historical case where `Products[].Model` is empty and
   the model `A3305` has to be read out of the description.
 - The safetykorea rows are the source of the "기본모델/파생모델" model parsing test.
+
+Added on **2026-12-29 (KST)** for the cross-border shopping hub (`/direct-buy`):
+
+| File | Origin | Trim |
+|---|---|---|
+| `consumer24_list_sample.html` | `https://www.consumer.go.kr/user/bbs/consumer/461/1078/bbsDataList.do?page=1` (82 posts, 10 per page) | the list `<table>` only (10 rows: 번호 82…73, 2026-12-23 … 2026-09-09) |
+| `consumer24_view_seoul_sample.html` | `…/bbsDataView/5342.do` (`[서울시] 해외직구제품 안전성 조사 결과`, 2026-08-31) | view header + the single inspection table (2 rows: 말랑이 / 왁뿌볼, 알리익스프레스) |
+| `consumer24_view_climate_sample.html` | structure and cell text of `…/bbsDataView/5459.do` (`[기후부] …`, 2026-12-23, 11 rows) | rebuilt minimal fixture (the live page is ~250 KB of site chrome); headers `안전성검사결과`/`유통플랫폼` without a space, results as `카드뮴 88.325%`, one G마켓 row |
+| `seoul_economy_feed_sample.xml` | `https://news.seoul.go.kr/economy/feed` (2026-12-29) | 10 items, `content:encoded` and `thumbnail` removed — carries the two 2026-12-21 safety-inspection notices |
+
+Notes:
+- The 서울시 fixture result carries `&middot;` and full-width symbols (`▸`, `ㅇ`, `□`) —
+  the adapter decodes the entity and keeps the text as published.
+- The climate fixture pins the percent-style result (`원문: 카드뮴 88.325%`) and the
+  space-less column headers that the 기후부 posts use.

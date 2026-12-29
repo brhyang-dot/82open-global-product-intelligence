@@ -71,6 +71,7 @@ import KnowledgeView, { KnowledgeSection } from './components/KnowledgeView';
 import LegalView, { type LegalKind } from './components/LegalView';
 import AdminReviewView from './components/AdminReviewView';
 import RecallView from './components/RecallView';
+import DirectBuyView from './components/DirectBuyView';
 import StatsView from './components/StatsView';
 import RecallCheckView from './components/RecallCheckView';
 import { fetchHead, applyHead } from './utils/head';
@@ -113,6 +114,10 @@ export default function App() {
   const [recallHub, setRecallHub] = useState<{ kind: 'brand' | 'model'; key: string } | null>(
     initial.recallHub ?? null
   );
+  const [directBuyHub, setDirectBuyHub] = useState<{
+    kind: 'platform' | 'substance' | 'category';
+    key: string;
+  } | null>(initial.directBuyHub ?? null);
   const [searchQuery, setSearchQuery] = useState<string>(initial.q);
   const [searchDraft, setSearchDraft] = useState<string>(initial.q);
   const [selectedCategory, setSelectedCategory] = useState<'all' | ProductCategory>('all');
@@ -150,6 +155,7 @@ export default function App() {
       setSelectedProductId(next.productId);
       setSelectedRecallId(next.recallId ?? null);
       setRecallHub(next.recallHub ?? null);
+      setDirectBuyHub(next.directBuyHub ?? null);
       setSearchQuery(next.q);
       setSearchDraft(next.q);
       if (typeof window !== 'undefined') {
@@ -186,6 +192,7 @@ export default function App() {
       setSelectedProductId(next.productId);
       setSelectedRecallId(next.recallId ?? null);
       setRecallHub(next.recallHub ?? null);
+      setDirectBuyHub(next.directBuyHub ?? null);
       setSearchQuery(next.q);
       setSearchDraft(next.q);
     };
@@ -204,7 +211,7 @@ export default function App() {
       if (meta) applyHead(meta);
     });
     return () => controller.abort();
-  }, [lang, activeView, selectedProductId, selectedRecallId, recallHub, searchQuery]);
+  }, [lang, activeView, selectedProductId, selectedRecallId, recallHub, directBuyHub, searchQuery]);
 
   // Auth listener
   useEffect(() => {
@@ -679,6 +686,7 @@ export default function App() {
       q: searchQuery,
       recallId: selectedRecallId,
       recallHub,
+      directBuyHub,
     });
     window.location.assign(target);
   };
@@ -776,6 +784,15 @@ export default function App() {
               go({ lang, view: 'recall', productId: null, q: '', recallId: null, recallHub: null });
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+          />
+        ) : activeView === 'directBuy' ? (
+          <DirectBuyView
+            lang={lang}
+            hub={directBuyHub}
+            onNavigate={handleNavigate}
+            onOpenRecall={(recallId) =>
+              go({ lang, view: 'recall', productId: null, q: '', recallId, recallHub: null })
+            }
           />
         ) : activeView === 'stats' ? (
           <StatsView lang={lang} onNavigate={handleNavigate} />

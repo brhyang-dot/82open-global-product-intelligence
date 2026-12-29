@@ -21,6 +21,14 @@ const ENTITY_MAP: Record<string, string> = {
   lsquo: '‘',
   ldquo: '“',
   rdquo: '”',
+  middot: '·',
+  bull: '•',
+  times: '×',
+  deg: '°',
+  plusmn: '±',
+  ensp: ' ',
+  emsp: ' ',
+  thinsp: ' ',
 };
 
 export function decodeEntities(value: string): string {

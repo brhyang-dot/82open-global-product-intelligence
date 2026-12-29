@@ -22,6 +22,7 @@
 import type { Label } from './recallLabels';
 import { categoryKey, categoryLabel, hazardKey, hazardLabel, labelIn, sourceLabel } from './recallLabels';
 import { recallGroupLabel, recallGroupOf, type RecallGroupInput } from './recallGroups';
+import { directBuyPlatformIds, directBuyPlatformLabel } from './directBuy';
 
 export interface RecallTagInput extends RecallGroupInput {
   recallId?: string;
@@ -35,6 +36,8 @@ export interface RecallTagInput extends RecallGroupInput {
     batch?: string;
     barcode?: string;
     units?: string;
+    /** Marketplaces named by the source (EU Safety Gate `onlineTraders`). */
+    onlineTraders?: string[];
   };
   hazard?: { riskTypes?: string[]; danger?: string; level?: string };
   provenance?: { sourceDetailId?: string; dataset?: string };
@@ -67,9 +70,17 @@ export const RECALL_KEYWORDS: RecallKeywordDef[] = [
   { key: 'suffocation', ko: '질식', en: 'suffocation', pattern: /suffocat\w*|asphyxiat\w*|질식/i },
   { key: 'strangulation', ko: '목졸림', en: 'strangulation', pattern: /strangul\w*|strangle|목졸/i },
   { key: 'drowning', ko: '익사', en: 'drowning', pattern: /drown\w*|익사/i },
-  { key: 'chemical', ko: '화학물질', en: 'chemical', pattern: /chemical|중금속|화학물질/i },
+  { key: 'chemical', ko: '화학물질', en: 'chemical', pattern: /chemical|중금속|화학물질|화학적\s*안전요건/i },
   { key: 'phthalate', ko: '프탈레이트', en: 'phthalate', pattern: /phthalate|프탈레이트/i },
   { key: 'cadmium', ko: '카드뮴', en: 'cadmium', pattern: /cadmium|카드뮴/i },
+  // Cross-border shopping substances: the five words a shopper types when
+  // checking a Temu / Shein / AliExpress item (lead is guarded against the verb
+  // "lead to", which appears in almost every hazard paragraph).
+  { key: 'lead', ko: '납', en: 'lead', pattern: /\blead\b(?!\s+(?:to|from|into|in|by|which|the|a|an|and|or)\b)|납\s*(?:\(|[\d.,]|검출|함유|기준|성분)/i },
+  { key: 'nickel', ko: '니켈', en: 'nickel', pattern: /nickel|니켈/i },
+  { key: 'formaldehyde', ko: '폼알데하이드', en: 'formaldehyde', pattern: /formaldehyde|폼알데하이드|포름알데하이드|폴알데하이드/i },
+  { key: 'pfas', ko: 'PFAS', en: 'PFAS', pattern: /\bPFAS\b|\bPFOA\b|\bPFOS\b|\bPFCA\b|perfluor/i },
+  { key: 'chromium', ko: '크로뮴', en: 'chromium', pattern: /chromium|hexavalent\s+chrom|크로뮴|6가\s*크롬|크롬\s*6가/i },
   { key: 'allergen', ko: '알레르기 유발성분', en: 'undeclared allergen', pattern: /undeclared|allergen|알레르기/i },
   { key: 'listeria', ko: '리스테리아', en: 'Listeria', pattern: /listeria|리스테리아/i },
   { key: 'salmonella', ko: '살모넬라', en: 'Salmonella', pattern: /salmonella|살모넬라/i },
@@ -160,7 +171,7 @@ export function recallNumbers(record: RecallTagInput): Array<{ like: 'recall' | 
 }
 
 export interface RecallTagChip {
-  kind: 'brand' | 'model' | 'year' | 'number' | 'group' | 'category' | 'hazard' | 'keyword' | 'source';
+  kind: 'brand' | 'model' | 'year' | 'number' | 'group' | 'category' | 'hazard' | 'keyword' | 'source' | 'platform';
   key: string;
   label: string;
   /** Text the /recall search box should hold to list every record with this tag. */
@@ -217,6 +228,12 @@ export function recallTagChips(record: RecallTagInput, lang: 'ko' | 'en' | 'ja' 
     const label = hazardLabel(key, risk);
     add({ kind: 'hazard', key, label: inLang(label), query: inLang(label) });
   }
+  // Cross-border marketplace tags extracted from the published trader names
+  // (EU Safety Gate `onlineTraders`: Amazon, AliExpress, Shein, Temu …).
+  for (const platformId of recallPlatformIds(record)) {
+    const label = directBuyPlatformLabel(platformId, lang);
+    add({ kind: 'platform', key: platformId, label, query: label });
+  }
   for (const keywordId of recallKeywordIds(record)) {
     const label = recallKeywordLabel(keywordId);
     add({ kind: 'keyword', key: keywordId, label: inLang(label), query: inLang(label) });
@@ -263,11 +280,20 @@ export function recallKeywords(record: RecallTagInput): string[] {
     add(label.ko);
     add(label.en);
   }
+  for (const platformId of recallPlatformIds(record)) {
+    add(directBuyPlatformLabel(platformId, 'ko'));
+    add(directBuyPlatformLabel(platformId, 'en'));
+  }
   if (record.source) {
     add(sourceLabel(record.source).ko);
     add(sourceLabel(record.source).en);
   }
-  return out.slice(0, 30);
+  return out.slice(0, 34);
+}
+
+/** Cross-border marketplace ids published for this record (`onlineTraders`). */
+export function recallPlatformIds(record: RecallTagInput): string[] {
+  return directBuyPlatformIds({ onlineTraders: record.product?.onlineTraders });
 }
 
 /**
@@ -289,6 +315,8 @@ export function recallSearchText(record: RecallTagInput): string {
     record.provenance?.sourceDetailId || '',
     ...recallModelYears(record),
     ...recallKeywords(record),
+    ...(record.product?.onlineTraders || []),
+    ...recallPlatformIds(record),
   ]
     .join(' ')
     .toLowerCase();

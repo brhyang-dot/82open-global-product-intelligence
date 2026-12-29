@@ -895,6 +895,14 @@ export function buildSitemap(
       /** Languages to publish this URL in. Defaults to the indexable set. */
       languages?: UILanguage[];
     }>;
+    /** Cross-border shopping hazard hub entries (`/direct-buy` + fixed hubs, 2–20 URLs). */
+    directBuyEntries?: Array<{
+      suffix: string;
+      lastmod: string;
+      changefreq: string;
+      priority: string;
+      languages?: UILanguage[];
+    }>;
   } = {}
 ): string {
   const today = new Date().toISOString().split('T')[0];
@@ -972,6 +980,16 @@ export function buildSitemap(
       recall.priority,
       escapeXml(recall.lastmod),
       recall.languages || INDEXABLE_LANGUAGES
+    );
+  }
+
+  for (const entry of options.directBuyEntries || []) {
+    urlEntry(
+      entry.suffix,
+      entry.changefreq,
+      entry.priority,
+      escapeXml(entry.lastmod),
+      entry.languages || INDEXABLE_LANGUAGES
     );
   }
 

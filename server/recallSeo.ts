@@ -190,11 +190,12 @@ export function recallFacets(records: RecallRecord[]): RecallFacets {
  */
 function p1Links(lang: UILanguage, origin: string): string {
   const copy = p1Copy(lang);
+  const directBuyLabel = lang === 'ko' ? '직구 유해물질' : 'Cross-Border Safety';
   return `<p style="font-size:13px"><a href="${escapeHtml(`${origin}${pathIn(lang, '/stats')}`)}">${escapeHtml(
     copy.statsTitle
   )}</a> · <a href="${escapeHtml(`${origin}${pathIn(lang, '/check')}`)}">${escapeHtml(
     copy.checkTitle
-  )}</a></p>`;
+  )}</a> · <a href="${escapeHtml(`${origin}${pathIn(lang, '/direct-buy')}`)}">${escapeHtml(directBuyLabel)}</a></p>`;
 }
 
 function pathIn(lang: UILanguage, suffix: string): string {

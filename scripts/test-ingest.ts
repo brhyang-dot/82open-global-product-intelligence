@@ -27,11 +27,36 @@ import { parseCanadaRecalls, canadaOrgLabel, CANADA_RECALLS_URL } from '../serve
 import { parseUkOpssRecord, ukOpssSearchUrl, ukOpssContentUrl, ukCategoryLabel, ukOpssCategorySearchUrl, UK_CONSTRUCTION_CATEGORY } from '../server/ingest/adapters/ukOpss';
 import { deviceRecallUrl, foodEnforcementUrl } from '../server/ingest/adapters/openfda';
 import { recallGroupOf, RECALL_GROUP_META, RECALL_GROUP_ORDER, type RecallGroupId } from '../src/data/recallGroups';
-import { recallKeywordIds, recallKeywordLabel, recallKeywords, recallModelYears, recallSearchText, recallTagChips } from '../src/data/recallTags';
+import { recallKeywordIds, recallKeywordLabel, recallKeywords, recallModelYears, recallPlatformIds, recallSearchText, recallTagChips } from '../src/data/recallTags';
 import { RECALL_SOURCE_META, RECALL_SOURCE_ORDER, sourceLabel, labelIn } from '../src/data/recallLabels';
 import { euSafetyGateWindows, EU_CONSTRUCTION_LOOKBACK_MONTHS } from '../server/ingest/adapters/euSafetyGate';
 import { computeRecallStats } from '../server/recallStats';
-import { productPageMeta, renderHeadTags } from '../server/seo';
+import { productPageMeta, renderHeadTags, buildSitemap } from '../server/seo';
+import { parseConsumer24List, parseConsumer24Detail, buildConsumer24Records } from '../server/ingest/adapters/consumer24Direct';
+import { parseSeoulEconomyFeed, detectSeoulSafetyNotices } from '../server/ingest/adapters/seoulRss';
+import {
+  directBuyRowFromConsumer24,
+  directBuyRowFromRecall,
+  directBuyMeasure,
+  directBuySubstanceIds,
+  directBuyPlatformIds,
+  directBuyCategoryOf,
+  directBuyPlatformLabel,
+  directBuySubstanceLabel,
+  DIRECT_BUY_HUB_PLATFORMS,
+  DIRECT_BUY_HUB_SUBSTANCES,
+  DIRECT_BUY_HUB_CATEGORIES,
+  type DirectBuyRow,
+} from '../src/data/directBuy';
+import { directBuyIndexMeta, directBuyHubMeta } from '../server/directBuySeo';
+import {
+  directBuySitemapEntries,
+  directBuyIndexedHubs,
+  directBuyFacets,
+  filterDirectBuyRows,
+  directBuyHubMatches,
+  isDirectBuyHubKey,
+} from '../server/directBuyData';
 import type { ProductDossier } from '../src/types';
 import type { RecallRecord } from '../server/ingest/types';
 
@@ -869,6 +894,247 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   );
   check('EU windows walk backwards in order', windows[0].to.getTime() > windows[1].to.getTime() && windows[windows.length - 1].to.getTime() <= new Date('2026-12-20T00:00:00Z').getTime() - 690 * 86_400_000, 'window order');
   check('UK construction search filters on the construction-products category', ukOpssCategorySearchUrl(UK_CONSTRUCTION_CATEGORY).includes('filter_product_category=construction-products') && ukOpssCategorySearchUrl(UK_CONSTRUCTION_CATEGORY).includes('filter_content_store_document_type=product_safety_alert_report_recall'), ukOpssCategorySearchUrl(UK_CONSTRUCTION_CATEGORY));
+}
+
+// ---------------------------------------------------------------------------
+// Direct-buy: chemical + platform tags, 소비자24 adapter, Seoul RSS, hub SEO
+// ---------------------------------------------------------------------------
+{
+  const mini = (over: Partial<RecallRecord>): RecallRecord => ({
+    recallId: 'sg-TEST-1',
+    source: 'eu_safety_gate',
+    sourceRecordId: 'TEST/1',
+    sourceUrl: 'https://example.org/alert',
+    sourceLanguage: 'en',
+    publishedAt: '2026-12-01',
+    jurisdiction: 'EU',
+    title: 'Toy',
+    summary: '',
+    product: { name: 'Toy', images: [] },
+    hazard: { riskTypes: ['Chemical'], danger: '' },
+    measures: [],
+    legalBasis: [],
+    status: 'open',
+    match: { key: 'none', value: '', confidence: 0, dossierId: null, state: 'unmatched' },
+    provenance: { fetchedAt, feedUrl: 'fixture' },
+    ...over,
+  });
+
+  // --- 5 new chemical keywords -------------------------------------------
+  const leadRecord = mini({
+    product: { name: 'Toy', categorySource: 'Toys', onlineTraders: ['Amazon(B0DFM5N8QQ)'], images: [] },
+    hazard: {
+      riskTypes: ['Chemical'],
+      danger:
+        'The product has an excessive concentration of lead (measured value: up to 27% by weight). Lead poses a risk to the environment.',
+    },
+  });
+  check('lead keyword matches a measured lead concentration', recallKeywordIds(leadRecord).includes('lead'), recallKeywordIds(leadRecord).join(','));
+  const leadVerb = mini({ hazard: { riskTypes: ['Fire'], danger: 'A short circuit could lead to a thermal event.' } });
+  check('the verb “lead to” does not trigger the lead keyword', !recallKeywordIds(leadVerb).includes('lead'), recallKeywordIds(leadVerb).join(','));
+  const nickelRecord = mini({ hazard: { riskTypes: ['Chemical'], danger: 'The rate of nickel release is too high (measured value: 3.00 μg/cm²/week).' } });
+  check('nickel keyword matches', recallKeywordIds(nickelRecord).includes('nickel'));
+  const formaldehydeRecord = mini({ hazard: { riskTypes: ['Chemical'], danger: 'The product contains formaldehyde (measured value: up to 0.6 % by weight).' } });
+  check('formaldehyde keyword matches', recallKeywordIds(formaldehydeRecord).includes('formaldehyde'));
+  const pfasRecord = mini({ hazard: { riskTypes: ['Chemical'], danger: 'The product contains perfluorooctanoic acid (PFOA-related substances).' } });
+  check('PFAS keyword matches', recallKeywordIds(pfasRecord).includes('pfas'));
+  const chromiumRecord = mini({ hazard: { riskTypes: ['Chemical'], danger: 'The product contains chromium (VI).' } });
+  check('chromium keyword matches', recallKeywordIds(chromiumRecord).includes('chromium'));
+  const koreanLead = mini({ hazard: { riskTypes: ['Chemical'], danger: '납 0.020% / 카드뮴 85.599%' } });
+  check('Korean lead/카드뮴 text matches', recallKeywordIds(koreanLead).includes('lead') && recallKeywordIds(koreanLead).includes('cadmium'));
+
+  // --- platform tags from onlineTraders ----------------------------------
+  equal('onlineTraders Amazon(B0…) → amazon', recallPlatformIds(leadRecord), ['amazon']);
+  const platformChips = recallTagChips(leadRecord, 'ko');
+  check('platform tag chip shows the Korean platform name', platformChips.some((c) => c.kind === 'platform' && c.label === '아마존'), platformChips.map((c) => c.label).join('|'));
+  check('keywords carry the platform name in both languages', recallKeywords(leadRecord).includes('아마존') && recallKeywords(leadRecord).includes('Amazon'));
+  check('search text finds a recall by onlineTrader (shein)', recallSearchText(mini({ product: { name: 'Hat', onlineTraders: ['Other(Shein)'], images: [] } })).includes('shein'));
+
+  equal('platform ids normalise EU trader values', directBuyPlatformIds({ onlineTraders: ['Other(Shein)', 'AliExpress(1005012157501889)', 'Other(TEMU)', 'Amazon(Amazon, eBay, )'] }), ['aliexpress', 'temu', 'shein', 'amazon', 'ebay']);
+  equal('platform ids normalise Korean 유통 플랫폼 values', directBuyPlatformIds({ onlineTraders: ['알리익스프레스', '테무', '쉬인', '쿠팡'] }), ['aliexpress', 'temu', 'shein', 'coupang']);
+  equal('platform label in English', directBuyPlatformLabel('aliexpress', 'en'), 'AliExpress');
+  equal('substance label in Korean', directBuySubstanceLabel('cadmium', 'ko'), '카드뮴(Cd)');
+
+  // --- substance ids + measure text --------------------------------------
+  equal('Korean result text → cadmium + lead', directBuySubstanceIds({ danger: '납 0.020% / 카드뮴 85.599%' }), ['cadmium', 'lead']);
+  equal('EU danger text → phthalate', directBuySubstanceIds({ danger: 'The plastic contains an excessive concentration of bis(2-ethylhexyl) phthalate (DEHP).' }), ['phthalate']);
+  const mMult = directBuyMeasure({ danger: '프탈레이트계 가소제 - 수지필름 : 1.5배 수준(DEHP) - 말랑이(표면) : 164.2배 수준(DEHP, DBP) ▸ 어린이제품 기준 : 총합 0.1% 이하' });
+  equal('measure: the largest multiplier is quoted', mMult.kind, 'multiplier');
+  equal('measure: Korean multiplier text', mMult.ko, '최대 164.2배 수준');
+  const mSingle = directBuyMeasure({ danger: '카드뮴 - 지퍼백: 3.8배 초과' });
+  equal('measure: single multiplier keeps its word', mSingle.ko, '3.8배 초과');
+  const mEu = directBuyMeasure({ danger: 'The product has an excessive concentration of lead (measured value: up to 81.3% by weight).' });
+  equal('measure: EU measured value is quoted as source value', mEu.kind, 'measured');
+  check('measure: EU value keeps the source phrase', mEu.ko.includes('up to 81.3% by weight'), mEu.ko);
+  const mPct = directBuyMeasure({ danger: '카드뮴 88.325%' });
+  equal('measure: Korean percent value', mPct.ko, '원문: 카드뮴 88.325%');
+  const mConc = directBuyMeasure({ danger: 'MIT: 0.8mg/kg 검출 - CMIT: 2.5mg/kg 검출 - CMIT·MIT 합계: 3mg/kg 검출' });
+  check('measure: mg/kg concentration is quoted', mConc.kind === 'measured' && mConc.ko.includes('0.8 mg/kg'), mConc.ko);
+  const mLimit = directBuyMeasure({ danger: '제품 내 함유금지물질(MIT, CMIT) 검출' });
+  equal('measure: prohibited substance without a number', mLimit.kind, 'limit');
+  const mNone = directBuyMeasure({ danger: '특이사항 없음' });
+  equal('measure: no number says 원문 확인', `${mNone.kind}:${mNone.ko}`, 'none:원문 확인');
+
+  // --- 소비자24 list + detail parsing ------------------------------------
+  const c24List = parseConsumer24List(read('consumer24_list_sample.html'));
+  equal('consumer24 list parses 10 posts', c24List.length, 10);
+  equal('consumer24 list newest post number', c24List[0].postNo, 82);
+  equal('consumer24 list newest bbsId', c24List[0].bbsId, '5459');
+  equal('consumer24 list newest date', c24List[0].publishedAt, '2026-12-23');
+  equal('consumer24 list title', c24List[0].title, '[기후부] 해외직구제품 안전성 조사 결과');
+  equal('consumer24 list oldest parsed post', `${c24List[9].postNo}:${c24List[9].bbsId}`, '73:5328');
+
+  const seoulDetail = parseConsumer24Detail(read('consumer24_view_seoul_sample.html'));
+  equal('consumer24 detail title', seoulDetail.title, '[서울시] 해외직구제품 안전성 조사 결과');
+  equal('consumer24 detail date', seoulDetail.publishedAt, '2026-08-31');
+  equal('consumer24 detail rows', seoulDetail.rows.length, 2);
+  equal('consumer24 row1 agency', seoulDetail.rows[0].agency, '서울시');
+  equal('consumer24 row1 category', seoulDetail.rows[0].category, '완구');
+  equal('consumer24 row1 product', seoulDetail.rows[0].productInfo, '말랑이');
+  equal('consumer24 row1 platform', seoulDetail.rows[0].platform, '알리익스프레스');
+  check('consumer24 row1 result carries the multiplier text', seoulDetail.rows[0].result.includes('164.2배 수준'), seoulDetail.rows[0].result);
+  check('consumer24 row1 result decodes &middot;', seoulDetail.rows[0].result.includes('·') && !seoulDetail.rows[0].result.includes('&middot;'));
+  check('consumer24 row photo is an absolute URL', Boolean(seoulDetail.rows[0].imageUrl?.startsWith('https://www.consumer.go.kr/site/consumer/upload/')), seoulDetail.rows[0].imageUrl);
+  check('consumer24 detail keeps the xlsx attachment link', seoulDetail.attachments.some((u) => u.includes('fileDownLoad/4624.do')), seoulDetail.attachments.join(','));
+
+  const climateDetail = parseConsumer24Detail(read('consumer24_view_climate_sample.html'));
+  equal('climate detail date', climateDetail.publishedAt, '2026-12-23');
+  equal('climate detail rows', climateDetail.rows.length, 11);
+  equal('climate row agency', climateDetail.rows[0].agency, '기후에너지환경부');
+  equal('climate row category', climateDetail.rows[0].category, '반지');
+  equal('climate row result', climateDetail.rows[0].result, '카드뮴 88.325%');
+  equal('climate row platform', climateDetail.rows[0].platform, '알리익스프레스');
+  check('climate detail reads the 시험기준 note', climateDetail.legalBasis.some((t) => t.includes('시험기준')), climateDetail.legalBasis.join('|'));
+
+  const seoulRecs = buildConsumer24Records(seoulDetail, { bbsId: '5342', postNo: 72, feedUrl: 'https://www.consumer.go.kr/user/bbs/consumer/461/1078/bbsDataView/5342.do', fetchedAt });
+  equal('one record per inspection row', seoulRecs.length, 2);
+  check('record id is c24-{bbsId}-{hash}', /^c24-5342-[0-9a-f]{8}$/.test(seoulRecs[0].id), seoulRecs[0].id);
+  equal('record keeps the post number as cursor', seoulRecs[0].postNo, 72);
+  equal('record platformsRaw', seoulRecs[0].platformsRaw, ['알리익스프레스']);
+  const again = buildConsumer24Records(seoulDetail, { bbsId: '5342', postNo: 72, feedUrl: 'x', fetchedAt });
+  equal('record id is stable across runs', again[0].id, seoulRecs[0].id);
+  check('record title names agency, item and result', seoulRecs[0].title.includes('서울시') && seoulRecs[0].title.includes('말랑이'), seoulRecs[0].title);
+
+  const seoulRow = directBuyRowFromConsumer24(seoulRecs[0]);
+  equal('consumer24 row platform', seoulRow.platformIds, ['aliexpress']);
+  equal('consumer24 row substance', seoulRow.substanceIds, ['phthalate']);
+  equal('consumer24 row category', seoulRow.categoryId, 'kids');
+  equal('consumer24 row measure', seoulRow.measure.ko, '최대 164.2배 수준');
+  equal('consumer24 row item', seoulRow.item, '완구');
+  const climateRecs = buildConsumer24Records(climateDetail, { bbsId: '5459', postNo: 82, feedUrl: 'https://www.consumer.go.kr/user/bbs/consumer/461/1078/bbsDataView/5459.do', fetchedAt });
+  equal('climate records count', climateRecs.length, 11);
+  const climateRow = directBuyRowFromConsumer24(climateRecs[2]);
+  equal('climate row substances (cadmium + lead)', climateRow.substanceIds, ['cadmium', 'lead']);
+  equal('climate row category', climateRow.categoryId, 'jewelry');
+  equal('climate row measure text', climateRow.measure.ko, '원문: 카드뮴 85.599% · 납 0.020%');
+  equal('climate gmarket row is tagged (domestic platform)', directBuyRowFromConsumer24(climateRecs[10]).platformIds, ['gmarket']);
+
+  // --- direct-buy row from an EU recall ----------------------------------
+  const euRow = directBuyRowFromRecall(leadRecord);
+  check('EU recall with onlineTrader + substance becomes a direct-buy row', Boolean(euRow), 'null');
+  equal('EU row platform', euRow?.platformIds, ['amazon']);
+  equal('EU row substance', euRow?.substanceIds, ['lead']);
+  equal('EU row category from Toys', euRow?.categoryId, 'kids');
+  check('EU row measure quotes the measured value', Boolean(euRow?.measure.ko.includes('up to 27% by weight')), euRow?.measure.ko);
+  check('a recall without an onlineTrader is not a direct-buy row', directBuyRowFromRecall(mini({})) === null);
+  check('a recall without a chemical substance is not a direct-buy row', directBuyRowFromRecall(mini({ product: { name: 'Bike', onlineTraders: ['Other(Shein)'], images: [] }, hazard: { riskTypes: ['Injury'], danger: 'The rider may fall.' } })) === null);
+  equal('category classifier: 반지 → jewelry', directBuyCategoryOf({ categorySource: '반지' }), 'jewelry');
+  equal('category classifier: 방향제 → household', directBuyCategoryOf({ categorySource: '방향제' }), 'household');
+  equal('category classifier: Toys → kids', directBuyCategoryOf({ categorySource: 'Toys' }), 'kids');
+
+  // --- Seoul economy RSS ------------------------------------------------
+  const feedItems = parseSeoulEconomyFeed(read('seoul_economy_feed_sample.xml'));
+  equal('Seoul RSS parses 10 items', feedItems.length, 10);
+  const notices = detectSeoulSafetyNotices(read('seoul_economy_feed_sample.xml'));
+  equal('Seoul RSS detects the two December safety notices', notices.length, 2);
+  check('Seoul RSS notice names the inspection result post', notices.some((n) => n.title.includes('해외 온라인 플랫폼 안전성 검사 부적합 제품 결과')), notices.map((n) => n.title).join('|'));
+  check('Seoul RSS notice keeps its link and date', notices.some((n) => n.link.includes('news.seoul.go.kr/economy/archives/') && n.publishedAt === '2026-12-21'), JSON.stringify(notices));
+
+  // --- hub rows, facets, sitemap ----------------------------------------
+  const mkRow = (id: string, over: Partial<DirectBuyRow> = {}): DirectBuyRow => ({
+    id,
+    kind: 'consumer24',
+    source: 'kr_consumer24',
+    agencyKey: 'seoul',
+    agencyPublished: '서울시',
+    publishedAt: '2026-12-23',
+    platformIds: ['aliexpress'],
+    substanceIds: ['cadmium'],
+    categoryId: 'jewelry',
+    item: '반지',
+    productName: '테스트 반지',
+    measure: { kind: 'multiplier', ko: '3.8배 초과', en: '3.8× the limit exceeded' },
+    rawResult: '카드뮴 3.8배 초과',
+    sourceUrl: 'https://www.consumer.go.kr/x',
+    ...over,
+  });
+  const allHubRows: DirectBuyRow[] = [0, 1, 2].map((i) =>
+    mkRow(`r${i}`, {
+      platformIds: [...DIRECT_BUY_HUB_PLATFORMS],
+      substanceIds: [...DIRECT_BUY_HUB_SUBSTANCES],
+      categoryId: DIRECT_BUY_HUB_CATEGORIES[0],
+      publishedAt: `2026-12-2${i + 1}`,
+    })
+  );
+  const hubs = directBuyIndexedHubs(allHubRows);
+  equal('every fixed hub has ≥3 rows and is indexed', hubs.length, DIRECT_BUY_HUB_PLATFORMS.length + DIRECT_BUY_HUB_SUBSTANCES.length + DIRECT_BUY_HUB_CATEGORIES.length);
+  const smEntries = directBuySitemapEntries(allHubRows);
+  equal('sitemap suffixes = index + 9 hubs', smEntries.length, 10);
+  const sm = buildSitemap([], 'https://portal.82shops.com', { directBuyEntries: smEntries });
+  const directBuyLocs = (sm.match(/<loc>[^<]*\/direct-buy[^<]*<\/loc>/g) || []).length;
+  equal('direct-buy sitemap URLs stay within the 20-URL budget (ko+en)', directBuyLocs, 20);
+  check('sitemap never lists an unverified platform hub', !sm.includes('/direct-buy/platform/amazon') && !sm.includes('/direct-buy/substance/mercury'));
+  const thinRows = [mkRow('a'), mkRow('b')];
+  equal('a hub with fewer than 3 rows is left out of the sitemap', directBuySitemapEntries(thinRows).length, 1);
+  check('hub keys are validated', isDirectBuyHubKey('platform', 'temu') && isDirectBuyHubKey('substance', 'lead') && isDirectBuyHubKey('category', 'jewelry') && !isDirectBuyHubKey('platform', 'amazon'));
+
+  const mixed = [
+    mkRow('m1', { platformIds: ['aliexpress', 'coupang'], substanceIds: ['cadmium'], categoryId: 'jewelry' }),
+    mkRow('m2', { platformIds: ['temu'], substanceIds: ['lead'], categoryId: 'kids', productName: '테무 완구' }),
+    mkRow('m3', { platformIds: ['shein'], substanceIds: ['formaldehyde'], categoryId: 'household', productName: '쉬인 방향제' }),
+  ];
+  equal('filter by platform', filterDirectBuyRows(mixed, { platform: 'temu' }).map((r) => r.id), ['m2']);
+  equal('filter by substance', filterDirectBuyRows(mixed, { substance: 'lead' }).map((r) => r.id), ['m2']);
+  equal('filter by category', filterDirectBuyRows(mixed, { category: 'household' }).map((r) => r.id), ['m3']);
+  equal('multi-word q filter', filterDirectBuyRows(mixed, { q: '쉬인 방향제' }).map((r) => r.id), ['m3']);
+  const mFacets = directBuyFacets(mixed);
+  check('facets count platforms, substances, categories', mFacets.platforms.find((f) => f.key === 'aliexpress')?.count === 1 && mFacets.substances.find((f) => f.key === 'cadmium')?.count === 1 && mFacets.categories.find((f) => f.key === 'kids')?.count === 1, JSON.stringify(mFacets));
+  equal('hub match by substance', directBuyHubMatches(mixed, 'substance', 'lead').map((r) => r.id), ['m2']);
+
+  // --- SSR meta: index + hubs ---------------------------------------------
+  const idx = directBuyIndexMeta(allHubRows, 'ko', 'https://portal.82shops.com', { facets: directBuyFacets(allHubRows) });
+  check('direct-buy title names the hub', idx.title.includes('해외직구 유해물질') && idx.title.includes('82OPEN'), idx.title);
+  equal('direct-buy canonical', idx.canonical, 'https://portal.82shops.com/direct-buy');
+  check('direct-buy robots indexable', idx.robots.startsWith('index, follow'));
+  check('direct-buy hreflang pairs ko/en', idx.alternates.ko === 'https://portal.82shops.com/direct-buy' && idx.alternates.en === 'https://portal.82shops.com/en/direct-buy' && idx.alternates.xDefault === idx.alternates.ko);
+  check('direct-buy H1', idx.noscriptHtml.includes('<h1') && idx.noscriptHtml.includes('해외직구 유해물질 — 사기 전 1초 체크'));
+  const headerFields = ['플랫폼', '품목', '검출 물질', '기준치 대비 배수', '발표 기관', '발표일', '공식 원문 링크'];
+  check('direct-buy SSR table has the seven GEO columns', headerFields.every((h) => idx.noscriptHtml.includes(`>${h}</th>`)), headerFields.filter((h) => !idx.noscriptHtml.includes(`>${h}</th>`)).join('|'));
+  check('direct-buy SSR table has a caption and scope=col', idx.noscriptHtml.includes('<caption') && idx.noscriptHtml.includes('scope="col"'));
+  check('direct-buy SSR carries the multiplier and agency/date', idx.noscriptHtml.includes('3.8배 초과') && idx.noscriptHtml.includes('서울시') && idx.noscriptHtml.includes('2026-12-23'));
+  check('direct-buy SSR links the official source with rel=nofollow noopener', idx.noscriptHtml.includes('rel="nofollow noopener"'));
+  check('direct-buy SSR carries the vow.ai.kr public-interest line', idx.noscriptHtml.includes('https://vow.ai.kr/ask') && idx.noscriptHtml.includes('광고가 아닙니다'));
+  const ldTypes = idx.jsonLd.map((item) => item['@type']);
+  check('direct-buy JSON-LD = Dataset + ItemList + FAQPage', JSON.stringify(ldTypes) === JSON.stringify(['Dataset', 'ItemList', 'FAQPage']), JSON.stringify(ldTypes));
+  const filteredMeta = directBuyIndexMeta(allHubRows, 'ko', 'https://portal.82shops.com', { filter: { platform: 'temu' }, facets: directBuyFacets(allHubRows) });
+  equal('a filtered query URL canonicalises to /direct-buy', filteredMeta.canonical, 'https://portal.82shops.com/direct-buy');
+  check('filtered SSR lists only the filtered rows and keeps the chip active', filteredMeta.noscriptHtml.includes('platform=temu'));
+  const idxEn = directBuyIndexMeta(allHubRows, 'en', 'https://portal.82shops.com', { facets: directBuyFacets(allHubRows) });
+  check('English direct-buy title', idxEn.title.includes('Hazardous substances in direct-buy products'), idxEn.title);
+  equal('English direct-buy canonical', idxEn.canonical, 'https://portal.82shops.com/en/direct-buy');
+  check('English SSR headers', ['Platform', 'Product', 'Substance found', 'Multiple of limit / source value', 'Published by', 'Date', 'Official source'].every((h) => idxEn.noscriptHtml.includes(`>${h}</th>`)));
+  const idxJa = directBuyIndexMeta(allHubRows, 'ja', 'https://portal.82shops.com', { facets: directBuyFacets(allHubRows) });
+  equal('ja direct-buy is noindex and shows the English page', `${idxJa.robots}:${idxJa.title.includes('Hazardous substances')}`, 'noindex, follow:true');
+
+  const hubMeta = directBuyHubMeta('platform', 'aliexpress', allHubRows, 'ko', 'https://portal.82shops.com');
+  equal('hub canonical', hubMeta.canonical, 'https://portal.82shops.com/direct-buy/platform/aliexpress');
+  check('hub ≥3 rows is indexable', hubMeta.robots.startsWith('index, follow'));
+  check('hub H1 names the platform', hubMeta.noscriptHtml.includes('<h1') && hubMeta.noscriptHtml.includes('알리익스프레스'), hubMeta.noscriptHtml.slice(0, 400));
+  const thinHub = directBuyHubMeta('platform', 'temu', thinRows, 'ko', 'https://portal.82shops.com');
+  equal('hub <3 rows is noindex', thinHub.robots, 'noindex, follow');
+  const hubEn = directBuyHubMeta('substance', 'cadmium', allHubRows, 'en', 'https://portal.82shops.com');
+  check('English substance hub names cadmium and is indexable', hubEn.title.includes('Cadmium') && hubEn.robots.startsWith('index, follow'), hubEn.title);
+  check('hub JSON-LD has Dataset + ItemList', hubEn.jsonLd.length === 2 && hubEn.jsonLd[0]['@type'] === 'Dataset');
 }
 
 // ---------------------------------------------------------------------------

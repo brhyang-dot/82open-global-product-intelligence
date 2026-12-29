@@ -101,6 +101,23 @@ import {
   recallSitemapEntries,
   slugKey,
 } from "./server/recallSeo";
+import { directBuyHubMeta, directBuyIndexMeta } from "./server/directBuySeo";
+import {
+  DIRECT_BUY_PAGE_SIZE,
+  directBuyFacets,
+  directBuyHubMatches,
+  directBuyIndexedHubs,
+  directBuySitemapEntries,
+  filterDirectBuyRows,
+  isDirectBuyHubKey,
+  loadDirectBuyData,
+} from "./server/directBuyData";
+import { runDirectBuyIngest } from "./server/ingest/runDirectBuy";
+import {
+  listAllDirectBuyDocuments,
+  probeDirectBuyStore,
+  readDirectBuyState,
+} from "./server/ingest/directBuyStore";
 
 /**
  * Canonical origin for every self-referential URL (sitemap, canonical tags,
@@ -381,6 +398,8 @@ type MatchedRoute =
   | { kind: "recallIndex"; lang: UILanguage }
   | { kind: "recallDetail"; id: string; lang: UILanguage }
   | { kind: "recallHub"; hub: "brand" | "model"; key: string; lang: UILanguage }
+  | { kind: "directBuyIndex"; lang: UILanguage }
+  | { kind: "directBuyHub"; hub: "platform" | "substance" | "category"; key: string; lang: UILanguage }
   | { kind: "stats"; lang: UILanguage }
   | { kind: "check"; lang: UILanguage }
   | null;
@@ -421,6 +440,18 @@ function matchRoute(pathname: string, search: string): MatchedRoute {
       return { kind: "recallHub", hub: segments[1], key: segments[2], lang };
     }
     return { kind: "recallDetail", id: segments[1], lang };
+  }
+  // Cross-border shopping hazards: /direct-buy and its fixed hub families.
+  if (segments[0] === "direct-buy") {
+    if (!segments[1]) return { kind: "directBuyIndex", lang };
+    if (
+      (segments[1] === "platform" || segments[1] === "substance" || segments[1] === "category") &&
+      segments[2] &&
+      isDirectBuyHubKey(segments[1], segments[2])
+    ) {
+      return { kind: "directBuyHub", hub: segments[1], key: segments[2], lang };
+    }
+    return null;
   }
   // The two P1 pages of the recall family. They are matched before the generic
   // static views so their server renderer (numbers, tool result) is the one that
@@ -482,12 +513,15 @@ async function startServer() {
     // datastore outage cannot publish thousands of 404 URLs.
     const token = await serviceToken();
     const recalls = token ? (await listAllRecallDocuments(token)).map((row) => row.record) : [];
+    // Direct-buy hub: the hub pair + fixed hubs carrying ≥3 rows (≤20 URLs).
+    const directBuyRows = token ? (await loadDirectBuyData()).rows : [];
     res.header("Content-Type", "application/xml; charset=utf-8");
     res.header("Cache-Control", "public, max-age=600");
     res.send(
       buildSitemap(catalog, CANONICAL_ORIGIN, {
         baseUrl: seoBaseUrl(req),
         recallEntries: recalls.length ? recallSitemapEntries(recalls) : [],
+        directBuyEntries: directBuyRows.length ? directBuySitemapEntries(directBuyRows) : [],
       })
     );
   });
@@ -798,6 +832,55 @@ async function startServer() {
   });
 
   // ---------------------------------------------------------------------------
+  // 2c-1c. Cross-border shopping hazards (`/direct-buy` API)
+  // ---------------------------------------------------------------------------
+  // Same derivation as the server-rendered hub: recalls with a marketplace in
+  // `onlineTraders` plus the 소비자24 inspection rows. Rows are never stored
+  // pre-formatted, so the API and the SSR table cannot disagree.
+  app.get("/api/direct-buy", async (req, res) => {
+    const { rows, generatedAt } = await loadDirectBuyData();
+    const langParam = String(req.query.lang || "ko").toLowerCase().split("-")[0];
+    const lang = isUILanguage(langParam) ? (langParam as UILanguage) : "ko";
+    const hubKindRaw = String(req.query.hubKind || "").trim();
+    const hubKind =
+      hubKindRaw === "platform" || hubKindRaw === "substance" || hubKindRaw === "category" ? hubKindRaw : null;
+    const hubKey = String(req.query.hubKey || "").trim();
+    const hubRows = hubKind && hubKey ? directBuyHubMatches(rows, hubKind, hubKey) : rows;
+    const filter = {
+      platform: String(req.query.platform || ""),
+      substance: String(req.query.substance || ""),
+      category: String(req.query.category || ""),
+      q: String(req.query.q || "").slice(0, 120),
+    };
+    const filtered = filterDirectBuyRows(hubRows, filter);
+    const limitRaw = Number(req.query.limit);
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : DIRECT_BUY_PAGE_SIZE;
+    const pages = Math.max(1, Math.ceil(filtered.length / limit));
+    const pageRaw = Number(req.query.page);
+    const page = Math.min(Math.max(Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1, 1), pages);
+    const offset = (page - 1) * limit;
+    res.setHeader("Cache-Control", "public, max-age=120");
+    res.json({
+      schemaVersion: "1.0",
+      license:
+        "Inspection facts restated from the publishing authority; original text remains with the source. 82OPEN derived columns are CC BY-SA 4.0.",
+      lang,
+      hub: hubKind && hubKey ? { kind: hubKind, key: hubKey } : null,
+      total: filtered.length,
+      grandTotal: rows.length,
+      page,
+      pages,
+      limit,
+      offset,
+      filter,
+      facets: directBuyFacets(rows),
+      hubs: directBuyIndexedHubs(rows),
+      rows: filtered.slice(offset, offset + limit),
+      generatedAt,
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // 2c-2. Head tags for a client-side navigation
   // ---------------------------------------------------------------------------
   // Moving between pages inside the app used to leave the previous page's
@@ -846,6 +929,14 @@ async function startServer() {
       const records = await loadRecallRecords();
       const stats = computeRecallStats(records || []);
       meta = checkPageMeta(route.lang, CANONICAL_ORIGIN, null, stats.agencies);
+    } else if (route.kind === "directBuyIndex") {
+      const { rows } = await loadDirectBuyData();
+      meta = directBuyIndexMeta(rows, route.lang, CANONICAL_ORIGIN, {
+        facets: directBuyFacets(rows),
+      });
+    } else if (route.kind === "directBuyHub") {
+      const { rows } = await loadDirectBuyData();
+      meta = directBuyHubMeta(route.hub, route.key, rows, route.lang, CANONICAL_ORIGIN);
     }
     if (!meta) {
       res.status(404).json({ error: "NOT_FOUND" });
@@ -892,6 +983,24 @@ async function startServer() {
       kr_car: "kr_car",
     };
     const sourceRaw = String(req.query.source || req.body?.source || "all").trim().toLowerCase();
+    // Direct-buy ingest: 소비자24 해외직구 실태조사 점검 결과 + 서울시 RSS 감지.
+    // Separate from the recall sources (its own `direct_buy` collection).
+    if (["directbuy", "direct_buy", "direct-buy", "consumer24", "kr_consumer24"].includes(sourceRaw)) {
+      const flag = String(req.query.dryRun ?? req.body?.dryRun ?? "");
+      const dryRun = ["1", "true", "yes"].includes(flag.toLowerCase());
+      const pagesRaw = Number(req.query.pages ?? req.body?.pages);
+      const pages = Number.isFinite(pagesRaw) && pagesRaw > 0 ? Math.floor(pagesRaw) : 1;
+      const limitRaw = Number(req.query.limit ?? req.body?.limit);
+      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : undefined;
+      const allFlag = ["1", "true", "yes"].includes(String(req.query.all ?? req.body?.all ?? "").toLowerCase());
+      try {
+        const report = await runDirectBuyIngest({ dryRun, pages, limit, all: allFlag });
+        res.status(200).json(report);
+      } catch (error) {
+        res.status(500).json({ error: "INGEST_FAILED", message: (error as Error).message });
+      }
+      return;
+    }
     // `construction` is the Building & Construction backfill sweep (EU Safety
     // Gate, CPSC, Health Canada, UK OPSS), not a store source of its own.
     const source: IngestSourceArg | undefined =
@@ -903,7 +1012,7 @@ async function startServer() {
     if (!source) {
       res.status(400).json({
         error: "INVALID_SOURCE",
-        message: `source must be one of: all, construction, ${RECALL_SOURCES.join(", ")} (aliases: cpsc, eu, fda, safetykorea, nhtsa, canada, opss, car)`,
+        message: `source must be one of: all, construction, directbuy, ${RECALL_SOURCES.join(", ")} (aliases: cpsc, eu, fda, safetykorea, nhtsa, canada, opss, car)`,
       });
       return;
     }
@@ -939,8 +1048,16 @@ async function startServer() {
     }
     const rows = token ? await listAllRecallDocuments(token) : [];
     const records = rows.map((row) => row.record);
+    // Direct-buy (소비자24) state and row count live in their own collection.
+    const directBuyState = token ? await readDirectBuyState(token) : null;
+    const directBuyRows = token ? await listAllDirectBuyDocuments(token) : [];
+    const directBuyProbe = token ? await probeDirectBuyStore(token) : { status: 0 };
     res.json({
-      storage: { serviceAccountToken: probe.token, recallsCollectionStatus: probe.status },
+      storage: {
+        serviceAccountToken: probe.token,
+        recallsCollectionStatus: probe.status,
+        directBuyCollectionStatus: directBuyProbe.status,
+      },
       sources,
       counts: {
         recalls: records.length,
@@ -959,6 +1076,18 @@ async function startServer() {
         title: record.title,
         matchState: record.match.state,
       })),
+      directBuy: {
+        state: directBuyState,
+        count: directBuyRows.length,
+        agencies: Array.from(new Set(directBuyRows.map((row) => row.record.agency))).slice(0, 10),
+        newest: directBuyRows.slice(0, 3).map((row) => ({
+          id: row.id,
+          publishedAt: row.record.publishedAt,
+          agency: row.record.agency,
+          category: row.record.category,
+          productInfo: row.record.productInfo,
+        })),
+      },
       generatedAt: new Date().toISOString(),
     });
   });
@@ -1919,6 +2048,33 @@ Strict OSINT Rules:
       const token = await serviceToken();
       const records = token ? (await listAllRecallDocuments(token)).map((row) => row.record) : [];
       await sendHtml(req, res, statsPageMeta(computeRecallStats(records), route.lang, CANONICAL_ORIGIN));
+      return;
+    }
+
+    if (route.kind === "directBuyIndex") {
+      const { rows } = await loadDirectBuyData();
+      const filter = {
+        platform: String(req.query.platform || ""),
+        substance: String(req.query.substance || ""),
+        category: String(req.query.category || ""),
+        q: String(req.query.q || "").slice(0, 120),
+      };
+      await sendHtml(
+        req,
+        res,
+        directBuyIndexMeta(rows, route.lang, CANONICAL_ORIGIN, {
+          page: Number(req.query.page) || 1,
+          perPage: DIRECT_BUY_PAGE_SIZE,
+          filter,
+          facets: directBuyFacets(rows),
+        })
+      );
+      return;
+    }
+
+    if (route.kind === "directBuyHub") {
+      const { rows } = await loadDirectBuyData();
+      await sendHtml(req, res, directBuyHubMeta(route.hub, route.key, rows, route.lang, CANONICAL_ORIGIN));
       return;
     }
 

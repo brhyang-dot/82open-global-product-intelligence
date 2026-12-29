@@ -8,13 +8,13 @@
 import type { AppView, UILanguage } from '../types';
 import { langPrefix } from '../i18n/languages';
 
-const LABELS: Record<UILanguage, { list: string; stats: string; check: string }> = {
-  ko: { list: '리콜 목록', stats: '리콜 통계', check: '내 제품 확인' },
-  en: { list: 'Recall list', stats: 'Statistics', check: 'Check my product' },
-  ja: { list: 'リコール一覧', stats: '統計', check: '自分の製品を確認' },
-  zh: { list: '召回列表', stats: '统计', check: '查询我的产品' },
-  es: { list: 'Lista de retiradas', stats: 'Estadísticas', check: 'Comprobar mi producto' },
-  de: { list: 'Rückrufliste', stats: 'Statistik', check: 'Mein Produkt prüfen' },
+const LABELS: Record<UILanguage, { list: string; stats: string; check: string; directBuy: string }> = {
+  ko: { list: '리콜 목록', stats: '리콜 통계', check: '내 제품 확인', directBuy: '직구 유해물질' },
+  en: { list: 'Recall list', stats: 'Statistics', check: 'Check my product', directBuy: 'Cross-Border Safety' },
+  ja: { list: 'リコール一覧', stats: '統計', check: '自分の製品を確認', directBuy: '越境購入の有害物質' },
+  zh: { list: '召回列表', stats: '统计', check: '查询我的产品', directBuy: '海淘有害物质' },
+  es: { list: 'Lista de retiradas', stats: 'Estadísticas', check: 'Comprobar mi producto', directBuy: 'Compra exterior segura' },
+  de: { list: 'Rückrufliste', stats: 'Statistik', check: 'Mein Produkt prüfen', directBuy: 'Gefahrstoffe beim Direktkauf' },
 };
 
 interface RecallSectionNavProps {
@@ -29,6 +29,7 @@ export default function RecallSectionNav({ lang, active, onNavigate }: RecallSec
     { view: 'recall', label: labels.list, href: `${langPrefix(lang)}/recall` || '/recall' },
     { view: 'stats', label: labels.stats, href: `${langPrefix(lang)}/stats` },
     { view: 'check', label: labels.check, href: `${langPrefix(lang)}/check` },
+    { view: 'directBuy', label: labels.directBuy, href: `${langPrefix(lang)}/direct-buy` },
   ];
 
   return (

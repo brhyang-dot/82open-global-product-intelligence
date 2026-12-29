@@ -20,6 +20,7 @@ export type AppView =
   | 'rights'
   | 'admin'
   | 'recall'
+  | 'directBuy'
   | 'stats'
   | 'check'
   | 'notfound';

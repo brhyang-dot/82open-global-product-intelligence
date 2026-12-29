@@ -28,6 +28,7 @@ without an account.
 | Missing models | A search with no match offers `[Look this model up with AI]`: `/api/products/lookup` researches official sources with Google Search and returns a preview (manufacturer, model, category, specs, source URLs); `[Add to the catalog]` posts the server-signed preview to `/api/products/register`, which validates it again and writes one `products/{id}` dossier as an **unverified AI draft**. Nothing is stored before that second click, previews expire after 45 minutes, and a readable ID never lands on a reserved seed ID |
 | Open data | `/api/products`, `/api/products/:id`, `/api/gtin/:gtin`, `/api/products/schema`, `/api/recalls`, `/api/recalls/:recallId` |
 | Recalls | `/recall`, `/recall/{recallId}`, `/recall/brand/{brand}`, `/recall/model/{model}` in all six languages, fed by the ingest pipeline below |
+| Direct-buy hazards | `/direct-buy` (ko) and `/en/direct-buy` — “직구 유해물질 · 사기 전 1초 체크 / Cross-Border Safety · 1-Second Check Before You Buy”: a seven-field GEO summary table (플랫폼 · 품목 · 검출 물질 · 기준치 대비 배수 · 발표 기관 · 발표일 · 공식 원문 링크) drawn from EU Safety Gate cross-border alerts and the 소비자24 “해외직구 실태조사 및 점검 결과” board, plus nine fixed hub pages (3 platforms · 5 substances · 1 category — 20 sitemap URLs at most) |
 | Governance | `/rights` copyright & takedown process, `/privacy`, `/terms`, admin console at `/admin` for reports and ownership claims |
 
 ## Recall ingest pipeline (`server/ingest/`)
@@ -74,10 +75,14 @@ is skipped (`skipIf`). The same rule set backs the bilingual search tags
 Search tags: `src/data/recallTags.ts` derives the tag set of every record on
 render — brand, product and model names, model years (vehicle notices), recall
 and campaign numbers, product group, published category, hazard words and a
-bilingual defect-keyword lexicon (fire/화재, battery/배터리, brake/제동장치, …).
-The same tags feed the chips on `/recall/{id}`, `<meta name="keywords">`,
-`NewsArticle.keywords`, the SSR tag list, the `/recall` search box (`q=`) and the
-`keyword=` filter chips.
+bilingual defect-keyword lexicon (fire/화재, battery/배터리, brake/제동장치, …, plus
+the five cross-border chemicals lead/납, nickel/니켈, formaldehyde/폼알데하이드,
+PFAS, chromium/크로뮴). The same tags feed the chips on `/recall/{id}`,
+`<meta name="keywords">`, `NewsArticle.keywords`, the SSR tag list, the `/recall`
+search box (`q=`) and the `keyword=` filter chips. The EU Safety Gate
+`product.onlineTraders` values are normalised into cross-border platform tags
+(Amazon, AliExpress, eBay, Shein, Temu, Wish … — `src/data/directBuy.ts`) and
+shown as platform chips in the same tag row.
 
 Pipeline: fetch → normalize (`normalize.ts`, Mod-10 GTIN check, model hygiene) →
 match to the catalogue (`match.ts`) → upsert `recalls/{recallId}` (`store.ts`) →
@@ -93,7 +98,41 @@ npm run test:ingest                              # assertions on trimmed real fi
 npm run ingest:dry -- all 7 3 1                  # live fetch + normalize, writes nothing
 npm run ingest:dry -- eu_safety_gate 7 3 1       # one source (source days limit sample)
 npm run ingest:dry -- construction 30 5 0        # building & construction sweep, counts only
+npx tsx scripts/ingest-dry-run.ts directbuy 1 3 1 # 소비자24 direct-buy board (pages limit sample)
 ```
+
+### Cross-border shopping hazards (`directbuy` / `/direct-buy`)
+
+A second, separate ingest: Korea’s 소비자24 “해외직구 실태조사 및 점검 결과” board
+(`www.consumer.go.kr/user/bbs/consumer/461/1078`, server-rendered HTML — list
+page + one detail page per post; the detail page’s table has 구분 · 기관명 ·
+품목(제품) · 제품사진 · 제품정보 · 안전성조사 결과 · 유통 플랫폼). One table row =
+one `direct_buy/{id}` document (`c24-{bbsId}-{hash8}`, idempotent content-hash
+upsert). The board post number (번호) is the cursor: only posts newer than
+`ingest_state/directbuy.cursor` are read (`pages=N` scans N list pages, 10 posts
+each; `all=1` ignores the cursor). Each run also reads the Seoul economy newsroom
+RSS (`news.seoul.go.kr/economy/feed`) and records any new product-safety
+inspection notice in the report and state.
+
+The `/direct-buy` hub itself is **derived at render time** (`src/data/directBuy.ts`)
+from two places — the 소비자24 rows above AND the existing `recalls` notices
+whose `product.onlineTraders` names a marketplace and whose text names a
+chemical substance (EU Safety Gate). The table columns: 플랫폼 · 품목 · 검출 물질 ·
+기준치 대비 배수 (배수 → `164.2배 수준`; otherwise `원문: 카드뮴 88.325%` /
+`원문 수치: up to 81.3% by weight`; no number → `원문 확인`) · 발표 기관 · 발표일 ·
+공식 원문 링크. JSON-LD is `Dataset` + `ItemList` + a short `FAQPage`.
+
+**URL budget**: no per-inspection detail pages. Only `/direct-buy` and `/en/direct-buy`
+plus the fixed hubs that carry ≥ 3 rows are listed in `sitemap.xml`:
+`/direct-buy/platform/{aliexpress,temu,shein}`, `/direct-buy/substance/{cadmium,lead,phthalate,formaldehyde,nickel}`,
+`/direct-buy/category/jewelry` — at most 10 suffixes × 2 languages = **20 URLs**.
+Every filter query (`?platform=temu&substance=cadmium&page=2`) canonicalises to
+`/direct-buy`. Other hub-like keys return 404; a hub below 3 rows renders but is
+`noindex, follow` and stays out of the sitemap.
+
+The JSON API `GET /api/direct-buy?platform=&substance=&category=&q=&page=&limit=&lang=`
+(or `hubKind=platform&hubKey=temu`) answers the hydrated view with the same
+filter, facets and rows.
 
 ### Building & Construction sweep (`source=construction`)
 
@@ -122,17 +161,21 @@ Endpoints (Cloud Scheduler → `POST /internal/ingest?source=all`):
 | Route | Purpose |
 |---|---|
 | `POST /internal/ingest?source=eu_safety_gate\|cpsc\|nhtsa\|canada\|opss\|safetykorea\|car\|fda\|all\|construction` | run the pipeline; `&dryRun=1&days=7&limit=20` for a verification run; `source=construction` runs the Building & Construction sweep |
-| `GET /internal/ingest/status` | per-source `ingest_state`, counts by match state, three newest records |
+| `POST /internal/ingest?source=directbuy` | 소비자24 해외직구 실태조사 + Seoul RSS notice check; `&dryRun=1&pages=1&limit=10` for a verification run (`&all=1` ignores the stored cursor) |
+| `GET /internal/ingest/status` | per-source `ingest_state`, counts by match state, three newest records, and the `direct_buy` count/state |
 
 Both are protected with `INGEST_SECRET` (`x-ingest-secret` header) or a Google OIDC
 ID token whose e-mail is in `INGEST_OIDC_EMAILS`; with neither configured they
 answer 503 instead of running. `/robots.txt` disallows `/internal/`.
 
 Firestore collections: `recalls/{recallId}` (idempotent upsert, content-hash
-skip), `ingest_state/{source}`, `ingest_state/translation_budget`, and three
-recall fields on `products/{id}` (`recalls`, `recallCount`, `lastRecallSyncAt`,
-written with a field mask so nothing else on the dossier is touched). No
-`firestore.rules` change is needed — the browser never reads `recalls`.
+skip), `direct_buy/{id}` (소비자24 inspection rows, same upsert pattern — kept
+out of `recalls` so the recall hub/stats/sitemap stay untouched),
+`ingest_state/{source}` (including `ingest_state/directbuy`),
+`ingest_state/translation_budget`, and three recall fields on `products/{id}`
+(`recalls`, `recallCount`, `lastRecallSyncAt`, written with a field mask so
+nothing else on the dossier is touched). No `firestore.rules` change is needed —
+the browser never reads `recalls` or `direct_buy`.
 
 ## Local development
 
