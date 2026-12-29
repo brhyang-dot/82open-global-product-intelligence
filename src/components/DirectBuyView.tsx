@@ -220,7 +220,7 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
   );
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-5">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <a
           href={`${prefix}/recall`}
@@ -386,7 +386,7 @@ export default function DirectBuyView({ lang, hub, onNavigate, onOpenRecall }: D
                   </td>
                   <td className="px-2.5 py-2">
                     <div className="font-semibold text-slate-900">{row.item || '—'}</div>
-                    <div className="text-slate-600 leading-snug break-words">{row.productName}</div>
+                    <div className="text-slate-600 leading-snug break-words max-w-[300px] [overflow-wrap:anywhere]">{row.productName}</div>
                   </td>
                   <td className="px-2.5 py-2 text-slate-800">
                     {row.substanceIds.length

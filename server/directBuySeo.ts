@@ -65,7 +65,7 @@ function isKo(lang: UILanguage): boolean {
 }
 
 function shell(inner: string): string {
-  return `<div style="max-width:960px;margin:0 auto;padding:32px 20px;font-family:${FONT};line-height:1.65;color:${INK}">${inner}</div>`;
+  return `<div style="max-width:1120px;margin:0 auto;padding:32px 20px;font-family:${FONT};line-height:1.65;color:${INK}">${inner}</div>`;
 }
 
 function sectionTitle(text: string): string {
@@ -113,7 +113,7 @@ function tableHtml(rows: DirectBuyRow[], lang: UILanguage, origin: string, capti
       return `
     <tr>
       <td style="padding:6px 8px;border-bottom:1px solid ${LINE};white-space:nowrap">${escapeHtml(rowPlatforms(row, lang))}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid ${LINE}"><strong>${escapeHtml(row.item || '—')}</strong><br/><span style="color:${MUTED}">${escapeHtml(
+      <td style="padding:6px 8px;border-bottom:1px solid ${LINE};max-width:300px;overflow-wrap:anywhere"><strong>${escapeHtml(row.item || '—')}</strong><br/><span style="color:${MUTED}">${escapeHtml(
         clip(row.productName || '', 64)
       )}</span></td>
       <td style="padding:6px 8px;border-bottom:1px solid ${LINE}">${escapeHtml(rowSubstances(row, lang))}</td>
