@@ -1090,6 +1090,13 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   equal('no-platform Korean item → English label', directBuyRowItemEn(noPlatformRow), 'Electrical fittings');
   equal('no-platform Korean item category', noPlatformRow.categoryId, 'electronics');
 
+  // A later 기후부 post (bbsId 5114) misspells the result header as 안정성검사 결과.
+  const typoHeaderHtml = `<div class="viewTit">[기후부] 해외직구제품 안전성 조사 결과</div><ul class="viewInfo"><li>배포일</li><li>2025-12-11</li></ul><table><tr><td>구분</td><td>기관명</td><td>품목(제품)</td><td>제품사진</td><td>제품정보</td><td>안정성검사 결과</td><td>유통 플랫폼</td></tr><tr><td>1</td><td>기후에너지환경부</td><td>오토바이 브레이크패드</td><td></td><td>판매업체: ZKCNC Store</td><td>기준치(1%) 초과 석면 검출</td><td>알리익스프레스</td></tr></table>`;
+  const typoDetail = parseConsumer24Detail(typoHeaderHtml);
+  equal('a misspelled 안정성검사 결과 header still yields its rows', typoDetail.rows.length, 1);
+  equal('misspelled-header row keeps its result', typoDetail.rows[0].result, '기준치(1%) 초과 석면 검출');
+  equal('misspelled-header row keeps its platform', typoDetail.rows[0].platform, '알리익스프레스');
+
   // --- direct-buy row from an EU recall ----------------------------------
   const euRow = directBuyRowFromRecall(leadRecord);
   check('EU recall with onlineTrader + substance becomes a direct-buy row', Boolean(euRow), 'null');

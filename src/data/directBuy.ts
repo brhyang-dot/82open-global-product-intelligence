@@ -157,6 +157,7 @@ export const DIRECT_BUY_SUBSTANCES: DirectBuySubstanceDef[] = [
   { id: 'diethylene-glycol', ko: '디에틸렌글리콜', en: 'Diethylene glycol', koMatch: '디에틸렌글리콜', pattern: /diethylene\s*glycol|디에틸렌글리콜/i },
   { id: 'mma', ko: '메틸메타크릴레이트', en: 'Methyl methacrylate', koMatch: '메틸메타크릴레이트', pattern: /methyl\s*methacrylate|메틸메타크릴레이트/i },
   { id: 'naddc', ko: 'NaDDC(이염화이소시아눌산나트륨)', en: 'Sodium dimethyldithiocarbamate (NaDDC)', koMatch: 'NaDDC', pattern: /NaDDC|이염화\s*이소시아눌산/i },
+  { id: 'asbestos', ko: '석면', en: 'Asbestos', koMatch: '석면', pattern: /\basbestos\b|석면/i },
   { id: 'ph', ko: 'pH(산도)', en: 'pH', pattern: /(?:^|[^A-Za-z])pH\s*(?:기준|측정|[:：\d.,])|산도|알칼리도/i },
 ];
 
@@ -528,6 +529,8 @@ const KOREAN_ITEM_PATTERNS: Array<[RegExp, string]> = [
   [/위생용품/, 'Sanitary products'],
   [/식품/, 'Food'],
   [/해충퇴치기/, 'Insect killer'],
+  [/브레이크패드/, 'Brake pads'],
+  [/건축자재/, 'Building materials'],
   [/공기청정기/, 'Air purifier'],
   [/직류전원|충전기|어댑터/, 'Charger / power adapter'],
   [/전지|배터리/, 'Batteries'],

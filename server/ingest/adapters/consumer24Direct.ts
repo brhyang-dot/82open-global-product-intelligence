@@ -92,7 +92,7 @@ const HEADER_MAP: Array<{ key: keyof Omit<Consumer24Row, 'imageUrl'> | 'photo'; 
   { key: 'category', label: /^품목/ },
   { key: 'photo', label: /^제품\s*사진$/ },
   { key: 'productInfo', label: /^제품\s*정보$/ },
-  { key: 'result', label: /^(안전성\s*(조사|검사)\s*결과)$/ },
+  { key: 'result', label: /^안[전정]성\s*(조사|검사)\s*결과$/ },
   { key: 'platform', label: /^유통\s*플랫폼$/ },
 ];
 
@@ -122,7 +122,9 @@ export function parseConsumer24Detail(html: string): Consumer24Detail {
     // column (the seller sits in 제품정보 as "판매업체: …"). Both are accepted:
     // the platform simply stays empty for the older layout.
     const tableText = stripHtml(table);
-    if (!/안전성\s*(조사|검사)\s*결과/.test(tableText)) continue;
+    // Some posts (e.g. 2025-12 기후부, bbsId 5114) misspell the result header
+    // as “안정성검사 결과”; accept both spellings.
+    if (!/안[전정]성\s*(조사|검사)\s*결과/.test(tableText)) continue;
     const hasPlatformColumn = /유통\s*플랫폼/.test(tableText);
     const hasInspectionColumns = /기관명/.test(tableText) && /품목/.test(tableText) && /제품\s*정보/.test(tableText);
     if (!hasPlatformColumn && !hasInspectionColumns) continue;
