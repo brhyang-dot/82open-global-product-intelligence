@@ -148,7 +148,7 @@ const KO: DirectBuyCopy = {
   notes: [
     '한국 자료: 소비자24 ‘해외직구 실태조사 및 점검 결과’ 게시판(서울시, 기후에너지환경부, 관세청, 국립전파연구원, 산업통상자원부 국가기술표준원).',
     '해외 자료: EU Safety Gate 주간 공표(제품의 온라인 판매처가 Amazon·AliExpress·eBay·Shein·Temu·Wish 등으로 명시되고 화학물질 위험이 확인된 건).',
-    '표에 들어갈 조건: 발표 기관이 유통 플랫폼을 밝히고, 화학물질(카드뮴·납·프탈레이트·폼알데하이드·니켈 등)이 확인된 결과만 수록합니다.',
+    '표에 들어갈 조건: 화학물질(카드뮴·납·프탈레이트·폼알데하이드·니켈 등)이 확인된 결과만 수록합니다. 발표 기관이 유통 플랫폼 열을 두지 않은 오래된 게시글의 결과는 플랫폼을 ‘미표기’로 표시합니다.',
     '수집 시점 기준으로 게시된 자료이며, 이후 정정·추가 조사는 각 공식 원문에서 확인해야 합니다.',
   ],
   recallLink: '제품 리콜 전체 보기',
@@ -242,7 +242,7 @@ const EN: DirectBuyCopy = {
   notes: [
     'Korea: the Consumer24 “Cross-border shopping inspection results” board (Seoul Metropolitan Government, Ministry of Climate, Energy and Environment, Korea Customs Service, National Radio Research Agency, KATS/MOTIE).',
     'EU: EU Safety Gate weekly alerts whose online traders name Amazon, AliExpress, eBay, Shein, Temu, Wish or similar and whose hazard is chemical.',
-    'Inclusion rule: the authority names the sales platform and the result involves a chemical substance (cadmium, lead, phthalates, formaldehyde, nickel, etc.).',
+    'Inclusion rule: the result involves a chemical substance (cadmium, lead, phthalates, formaldehyde, nickel, etc.). When an older notice has no sales-platform column, the Platform cell says “Not stated”.',
     'As published at the time of collection; later corrections or follow-up tests are found in the official sources.',
   ],
   recallLink: 'All product recalls',

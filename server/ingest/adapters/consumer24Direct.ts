@@ -117,7 +117,15 @@ export function parseConsumer24Detail(html: string): Consumer24Detail {
 
   let rows: Consumer24Row[] = [];
   for (const table of extractBlocks(html, 'table')) {
-    if (!/유통\s*플랫폼/.test(stripHtml(table)) || !/안전성\s*(조사|검사)\s*결과/.test(stripHtml(table))) continue;
+    // The current posts have a 유통 플랫폼 column; older posts (e.g. 2025
+    // 국가기술표준원 notices) have the same inspection table without that
+    // column (the seller sits in 제품정보 as "판매업체: …"). Both are accepted:
+    // the platform simply stays empty for the older layout.
+    const tableText = stripHtml(table);
+    if (!/안전성\s*(조사|검사)\s*결과/.test(tableText)) continue;
+    const hasPlatformColumn = /유통\s*플랫폼/.test(tableText);
+    const hasInspectionColumns = /기관명/.test(tableText) && /품목/.test(tableText) && /제품\s*정보/.test(tableText);
+    if (!hasPlatformColumn && !hasInspectionColumns) continue;
 
     const trs = extractBlocks(table, 'tr');
     let headers: Array<{ key: (typeof HEADER_MAP)[number]['key'] | null; raw: string }> | null = null;

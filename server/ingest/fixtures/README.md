@@ -37,6 +37,7 @@ Added on **2026-12-29 (KST)** for the cross-border shopping hub (`/direct-buy`):
 | `consumer24_list_sample.html` | `https://www.consumer.go.kr/user/bbs/consumer/461/1078/bbsDataList.do?page=1` (82 posts, 10 per page) | the list `<table>` only (10 rows: 번호 82…73, 2026-12-23 … 2026-09-09) |
 | `consumer24_view_seoul_sample.html` | `…/bbsDataView/5342.do` (`[서울시] 해외직구제품 안전성 조사 결과`, 2026-08-31) | view header + the single inspection table (2 rows: 말랑이 / 왁뿌볼, 알리익스프레스) |
 | `consumer24_view_climate_sample.html` | structure and cell text of `…/bbsDataView/5459.do` (`[기후부] …`, 2026-12-23, 11 rows) | rebuilt minimal fixture (the live page is ~250 KB of site chrome); headers `안전성검사결과`/`유통플랫폼` without a space, results as `카드뮴 88.325%`, one G마켓 row |
+| `consumer24_view_no_platform_sample.html` | structure and cell text of `…/bbsDataView/4672.do` (`[산자부 국표원] 해외직구제품 안전성 조사 결과`, 2025-06-30, 58 rows) | rebuilt minimal fixture: the same inspection table **without the 유통 플랫폼 column** (headers as `<td>`, 안전성검사 결과 with a space), first 2 rows — older posts used this layout |
 | `seoul_economy_feed_sample.xml` | `https://news.seoul.go.kr/economy/feed` (2026-12-29) | 10 items, `content:encoded` and `thumbnail` removed — carries the two 2026-12-21 safety-inspection notices |
 
 Notes:

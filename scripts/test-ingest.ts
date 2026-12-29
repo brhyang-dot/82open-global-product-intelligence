@@ -1072,6 +1072,24 @@ const canadaRecords = parseCanadaRecalls(readJson('canada_recalls_sample.json'),
   equal('climate row measure text', climateRow.measure.ko, '원문: 카드뮴 85.599% · 납 0.020%');
   equal('climate gmarket row is tagged (domestic platform)', directBuyRowFromConsumer24(climateRecs[10]).platformIds, ['gmarket']);
 
+  // Older posts (e.g. 2025 국가기술표준원) have the same inspection table without
+  // the 유통 플랫폼 column — the rows must still parse, with an empty platform.
+  const noPlatformDetail = parseConsumer24Detail(read('consumer24_view_no_platform_sample.html'));
+  equal('no-platform detail date', noPlatformDetail.publishedAt, '2025-06-30');
+  equal('no-platform detail rows', noPlatformDetail.rows.length, 2);
+  equal('no-platform row agency', noPlatformDetail.rows[0].agency, '국가기술표준원');
+  equal('no-platform row category joins the paragraphs', noPlatformDetail.rows[0].category, '전기설비용 부속품 및 연결부품 (플러그 및 콘센트)');
+  equal('no-platform row keeps an empty platform', noPlatformDetail.rows[0].platform, '');
+  check('no-platform row result carries the finding', noPlatformDetail.rows[0].result.includes('감전') && noPlatformDetail.rows[1].result.includes('온도 상승'), noPlatformDetail.rows[0].result);
+  check('no-platform row photo is absolute', Boolean(noPlatformDetail.rows[0].imageUrl?.startsWith('https://www.consumer.go.kr/')), noPlatformDetail.rows[0].imageUrl);
+  const noPlatformRecs = buildConsumer24Records(noPlatformDetail, { bbsId: '4672', postNo: 36, feedUrl: 'https://www.consumer.go.kr/user/bbs/consumer/461/1078/bbsDataView/4672.do', fetchedAt });
+  equal('no-platform records: one per row', noPlatformRecs.length, 2);
+  equal('no-platform record keeps no platforms', noPlatformRecs[0].platformsRaw, []);
+  const noPlatformRow = directBuyRowFromConsumer24(noPlatformRecs[0]);
+  equal('no-platform direct-buy row has no platform tag', noPlatformRow.platformIds, []);
+  equal('no-platform Korean item → English label', directBuyRowItemEn(noPlatformRow), 'Electrical fittings');
+  equal('no-platform Korean item category', noPlatformRow.categoryId, 'electronics');
+
   // --- direct-buy row from an EU recall ----------------------------------
   const euRow = directBuyRowFromRecall(leadRecord);
   check('EU recall with onlineTrader + substance becomes a direct-buy row', Boolean(euRow), 'null');
